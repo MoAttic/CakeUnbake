@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cakeunbake-n64"
 version = "0.1.0"
-description = "Nintendo 64 console plugin for CakeUnbakeFramework"
+description = "Nintendo 64 console plugin for CakeUnbake"
 readme = "README.md"
 license = "GPL-3.0-or-later"
 requires-python = ">=3.12"

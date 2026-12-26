@@ -1,3 +1,3 @@
-"""CakeUnbakeFramework: one reverse engineering framework with console and language plugins."""
+"""CakeUnbake: one reverse engineering framework with console and language plugins."""
 
 __version__ = "1.0.0"

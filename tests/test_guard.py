@@ -806,7 +806,7 @@ def test_the_ratchet_lets_a_legacy_unit_keep_what_it_already_lacks(n64_tree: Tre
     assert ratchet_of(root) == []
 
 
-# style.javadoc: the CakeUnbakeFramework docblock above every function definition.
+# style.javadoc: the CakeUnbake docblock above every function definition.
 
 GOOD = """/**
  * Moves the actor toward its goal.

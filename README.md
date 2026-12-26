@@ -2,11 +2,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/cakeunbake-banner-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/cakeunbake-banner-light.png">
-    <img alt="CakeUnbakeFramework" src="docs/assets/cakeunbake-banner-light.png" width="380">
+    <img alt="CakeUnbake" src="docs/assets/cakeunbake-banner-light.png" width="380">
   </picture>
 </p>
 
-CakeUnbakeFramework is a decompilation framework.
+CakeUnbake is a decompilation framework.
 
 ## Features
 
