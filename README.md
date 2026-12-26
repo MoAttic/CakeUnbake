@@ -24,7 +24,6 @@ CakeUnbake is a decompilation framework.
 - **No off switch**: The local hook, CI and the phase gates hold the same rules, and no rule can be turned off ([Handoff](docs/Handoff.md)).
 - **Decomps stand alone**: A decomp never needs this framework to be worked on ([Standalone Decomp](docs/StandaloneDecomp.md)).
 - **Code writes the reference**: Behavior, original bugs and hazards are documented beside the code, and stale pages fail the check ([Code Sourced Handbook](docs/CodeSourcedHandbook.md)).
-- **Two release kinds**: Every port ships an Installer and a Portable archive with the same first run ([Release Standard](docs/ReleaseStandard.md)).
 
 ## Documentation
 

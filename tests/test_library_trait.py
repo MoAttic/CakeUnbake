@@ -11,7 +11,7 @@ from cakeunbake.cli import main
 from cakeunbake.guard import umbrella, wiki
 
 NOT_A_PORT = "a library repository, not a game port"
-PORT_FAMILIES = ("release", "cache", "spec")
+PORT_FAMILIES = ("cache", "spec")
 STATIC = "project(Widget VERSION 0.1.0 LANGUAGES C)\nadd_library(widget STATIC src/widget.c)\n"
 
 
@@ -77,7 +77,7 @@ def test_a_library_skips_the_game_port_families_with_the_reason(
     assert out[0] == "check: decomp no, port no, library yes"
     for name in (*PORT_FAMILIES, "wiki.anatomy"):
         assert f"{name}: skipped, {NOT_A_PORT}" in out
-    for rule in ("release.", "cache.", "spec.", "wiki.anatomy:"):
+    for rule in ("cache.", "spec.", "wiki.anatomy:"):
         assert not [line for line in out if f": {rule}" in line]
 
 

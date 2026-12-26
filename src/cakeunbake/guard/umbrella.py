@@ -6,8 +6,8 @@ Traits, read from the files:
   canonical README rules.
 - library: the root `CMakeLists.txt` declares a library target named after its `project()`, `include/<target>/` holds
   its public headers, and no executable target has that name. Runs quality, the scripting language rule and the wiki
-  rules. The rules of a game port (release, cache, spec and the ROM anatomy pages) are named as skipped.
-- port: any other `CMakeLists.txt` in the root. Runs release, quality, cache and the scripting language rule.
+  rules. The rules of a game port (cache, spec and the ROM anatomy pages) are named as skipped.
+- port: any other `CMakeLists.txt` in the root. Runs quality, cache and the scripting language rule.
 - decomp or port: the wiki rules, and the spec rules (fresh generated handbook, `@behavior` on every public function
   and struct).
 - every repository: hygiene.
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cakeunbake import plugin as plugins
-from cakeunbake.guard import cache, hygiene, quality, readme, release, spec, wiki
+from cakeunbake.guard import cache, hygiene, quality, readme, spec, wiki
 from cakeunbake.guard.cache import Finding
 from cakeunbake.guard.lint import lint
 from cakeunbake.guard.phase import phases, structure_findings
@@ -132,7 +132,6 @@ def run(root: Path) -> list[Outcome]:
         ("lint", traits.decomp, NOT_A_DECOMP, lambda: _lint(root)),
         ("phase", traits.decomp, NOT_A_DECOMP, lambda: _structure(root)),
         ("readme", traits.decomp, NOT_A_DECOMP, lambda: readme.check(root)),
-        ("release", traits.port, not_a_port, lambda: release.check(root)),
         ("quality", native, NOT_A_PORT, lambda: quality.check(root)),
         ("cache", traits.port, not_a_port, lambda: cache.check(root)),
         (

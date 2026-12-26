@@ -4,7 +4,6 @@
 - [Vertical Phases](Phases)
 - [Phase 4 Shim Removal](Phase4ShimRemoval)
 - [Build Caching](BuildCaching)
-- [Release Standard](ReleaseStandard)
 - [Guardrails](Guardrails)
 - [Handoff](Handoff)
 - [Meta](Meta)

@@ -19,8 +19,8 @@ A rule MUST NOT have a switch. A bypass of one layer is caught by the next.
 - Every repository runs hygiene.
 - A decomp repository has `cakeunbake.toml`. It runs lint, the phase structure rules and the readme rules.
 - A library repository has a root `CMakeLists.txt` that declares a library target named after its project. Its public headers sit in `include/<target>/`, and no executable has that name.
-- A library runs quality and the wiki rules. It skips release, cache, spec and the Header and Blobs pages, which are rules of a game port.
-- A port repository has any other root `CMakeLists.txt`. It runs release, quality and cache.
+- A library runs quality and the wiki rules. It skips cache, spec and the Header and Blobs pages, which are rules of a game port.
+- A port repository has any other root `CMakeLists.txt`. It runs quality and cache.
 - A decomp or a port repository runs the wiki rules and the spec freshness rules.
 - `cakeunbake plugins` prints the Console by Language matrix of the console and language plugins.
 
@@ -34,13 +34,8 @@ The exit code MUST be 1 when any guard that ran has a finding.
 - A tracked text file and a commit message MUST NOT write an internal ruling number. Rule `hygiene.internal-ruling` has no waiver.
 - A port or a library repository MUST NOT hold Python, JavaScript, Ruby, Perl, Lua, PHP, PowerShell or batch files.
 
-## Release and quality rules
+## Quality rules
 
-- A release MUST publish an Installer and a Portable archive.
-- A pack MUST set an `edition` key. The install manifest MUST set `pack_schema_version` and name the `user_bucket`.
-- Code MUST NOT remove the user bucket. Code MUST NOT keep a legacy or fallback path for packs.
-- Code MUST NOT bind F1 or L1 plus R1 as a host hotkey.
-- A string a player reads MUST NOT name an internal toolkit.
 - The build MUST turn on strict compiler warnings and a clang-tidy config with warnings as errors.
 - CI MUST run address and undefined behavior sanitizer presets.
 - A unit test MUST time out within 100 ms. A unit test MUST NOT do real I/O.

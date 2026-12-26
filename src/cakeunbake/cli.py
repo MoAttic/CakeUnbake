@@ -22,7 +22,6 @@ from cakeunbake.guard.cache import write_template
 from cakeunbake.guard.lint import lint
 from cakeunbake.guard.phase import blockers, gate_lines, phases, structure_findings
 from cakeunbake.guard.ratchet import ratchet
-from cakeunbake.guard.release import check as release_check
 from cakeunbake.guard.spec import DOCS, check_pages, overview_of, project_sources, standalone_sources, write_pages
 from cakeunbake.host import HostError
 from cakeunbake.phase1.coverage import blob_coverage, derive_blobs, read_blobs, roundtrip, write_blobs
@@ -143,14 +142,6 @@ def cmd_cache(args: argparse.Namespace) -> int:
         return 0
     findings = cache_check(root)
     _say([f.text() for f in findings] + [f"cache: {len(findings)} findings"])
-    return 1 if findings else 0
-
-
-def cmd_release(args: argparse.Namespace) -> int:
-    """Check a tree against the Installer plus Portable release standard."""
-    root = Path(args.project).resolve() if args.project else Path.cwd()
-    findings = release_check(root)
-    _say([f.text() for f in findings] + [f"release: {len(findings)} findings"])
     return 1 if findings else 0
 
 
@@ -325,10 +316,6 @@ def parser() -> argparse.ArgumentParser:
     ca = sub.add_parser("cache", help="build cache rules: write the CMake and CI template or check a tree")
     ca.add_argument("action", choices=("template", "check"))
     ca.set_defaults(run=cmd_cache)
-
-    rl = sub.add_parser("release", help="release standard: Installer plus Portable files and the Shimmy first run")
-    rl.add_argument("action", choices=("check",))
-    rl.set_defaults(run=cmd_release)
 
     ck = sub.add_parser("check", help="every guardrail that applies, found from the repository traits")
     ck.set_defaults(run=cmd_check)

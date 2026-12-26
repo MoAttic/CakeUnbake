@@ -598,7 +598,6 @@ def test_a_plain_tree_runs_hygiene_and_names_every_skip(tmp_path: Path, capsys: 
         "lint",
         "phase",
         "readme",
-        "release",
         "quality",
         "cache",
         "wiki",
@@ -614,7 +613,7 @@ def test_a_port_tree_runs_the_port_guards(tmp_path: Path, capsys: pytest.Capture
     out = capsys.readouterr().out
     assert "check: decomp no, port yes, library no" in out
     assert "tool.py: hygiene.stray-language: a .py file" in out
-    for name in ("release", "quality", "cache", "wiki", "spec"):
+    for name in ("quality", "cache", "wiki", "spec"):
         assert f"\n{name}: " in out
     assert "lint: skipped" in out
 
@@ -629,7 +628,6 @@ def test_a_decomp_tree_runs_lint_and_the_phase_structure(n64_tree: Tree, capsys:
     assert "structure.root-source: a source file is never dumped in the root" in out
     assert "structure.stub-file" in out
     assert "hygiene.rom" in out
-    assert "release: skipped" in out
     assert "readme: skipped" not in out and "\nreadme: " in out
 
 
