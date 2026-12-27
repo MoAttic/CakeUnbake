@@ -17,8 +17,6 @@ from cakeunbake.dig.base import DigInput
 from cakeunbake.dig.proposal import write_proposal
 from cakeunbake.dig.run import dig
 from cakeunbake.guard import umbrella
-from cakeunbake.guard.cache import check as cache_check
-from cakeunbake.guard.cache import write_template
 from cakeunbake.guard.lint import lint
 from cakeunbake.guard.phase import blockers, gate_lines, phases, structure_findings
 from cakeunbake.guard.ratchet import ratchet
@@ -133,20 +131,8 @@ def cmd_lint(args: argparse.Namespace) -> int:
     return 1 if report.errors or failures else 0
 
 
-def cmd_cache(args: argparse.Namespace) -> int:
-    """Write the build cache template or check a tree against the five cache rules."""
-    root = Path(args.project).resolve() if args.project else Path.cwd()
-    if args.action == "template":
-        for path in write_template(root):
-            print(f"cache: wrote {path.relative_to(root)}")
-        return 0
-    findings = cache_check(root)
-    _say([f.text() for f in findings] + [f"cache: {len(findings)} findings"])
-    return 1 if findings else 0
-
-
 def cmd_check(args: argparse.Namespace) -> int:
-    """Run every guardrail that applies to the repository, read from its files."""
+    """Run every guardrail of a decomp repository."""
     root = Path(args.project).resolve() if args.project else Path.cwd()
     lines, code = umbrella.report(root)
     _say(lines)
@@ -313,11 +299,7 @@ def parser() -> argparse.ArgumentParser:
     )
     lnt.set_defaults(run=cmd_lint)
 
-    ca = sub.add_parser("cache", help="build cache rules: write the CMake and CI template or check a tree")
-    ca.add_argument("action", choices=("template", "check"))
-    ca.set_defaults(run=cmd_cache)
-
-    ck = sub.add_parser("check", help="every guardrail that applies, found from the repository traits")
+    ck = sub.add_parser("check", help="every guardrail of a decomp repository")
     ck.set_defaults(run=cmd_check)
 
     hs = sub.add_parser("history", help="signed percentage and total deltas from git history of progress.json")

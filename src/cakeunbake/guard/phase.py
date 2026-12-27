@@ -27,8 +27,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from cakeunbake.guard.cache import Finding
 from cakeunbake.guard.cheats import TaintCache, raw_file_name
+from cakeunbake.guard.finding import Finding
 from cakeunbake.guard.lint import lint, tree_cache
 from cakeunbake.language import for_path
 from cakeunbake.phase1.coverage import (

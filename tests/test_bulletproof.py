@@ -1,4 +1,4 @@
-"""The bulletproof guardrails: machine names, pointer hacks, stubs, budgets, phase layout, hygiene, quality, the
+"""The bulletproof guardrails: machine names, pointer hacks, stubs, budgets, phase layout, hygiene, the
 check umbrella and the pre-push hook."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from conftest import Tree
 from test_guard import build_tree, write
 
 from cakeunbake.cli import main
-from cakeunbake.guard import hygiene, quality, umbrella
+from cakeunbake.guard import hygiene, umbrella
 from cakeunbake.guard.cheats import c_hits, machine_hits, stub_reason
 from cakeunbake.guard.lint import budget_table, lint
 from cakeunbake.guard.phase import claimed_phase, phases, structure_findings
@@ -358,14 +358,6 @@ def test_private_hosts_and_host_paths_are_refused(tmp_path: Path) -> None:
     }
 
 
-def test_scripting_languages_are_refused_in_a_port_repo_only(tmp_path: Path) -> None:
-    for name in ("tool.py", "run.js", "x.rb", "y.lua", "z.ps1", "w.bat", "build.sh", "main.c"):
-        (tmp_path / name).write_text("x\n")
-    assert hygiene.check(tmp_path) == []
-    found = sorted(f.path for f in hygiene.check(tmp_path, port=True))
-    assert found == ["run.js", "tool.py", "w.bat", "x.rb", "y.lua", "z.ps1"]
-
-
 @pytest.mark.parametrize(
     ("message", "rules"),
     [
@@ -417,205 +409,24 @@ def test_a_tracked_rom_in_a_repository_is_found_but_an_untracked_one_is_not(tmp_
     assert [(f.rule, f.path) for f in hygiene.check(tmp_path)] == [("hygiene.rom", "loose.z64")]
 
 
-# Quality.
-
-CMAKE = """\
-cmake_minimum_required(VERSION 3.28)
-project(game C)
-set(CMAKE_C_STANDARD 23)
-add_compile_options(-Wall -Wextra -Wpedantic -Werror)
-enable_testing()
-add_test(NAME unit COMMAND unit_tests)
-set_tests_properties(unit PROPERTIES TIMEOUT 0.1)
-"""
-PRESETS = json.dumps(
-    {
-        "configurePresets": [
-            {"name": "asan", "cacheVariables": {"CMAKE_C_FLAGS": "-fsanitize=address"}},
-            {"name": "ubsan", "cacheVariables": {"CMAKE_C_FLAGS": "-fsanitize=undefined"}},
-        ]
-    }
-)
-TIDY = "Checks: 'bugprone-*,clang-analyzer-*'\nWarningsAsErrors: '*'\n"
-CI = "jobs:\n  sanitize:\n    steps:\n      - run: cmake --preset asan && cmake --preset ubsan\n"
-
-
-def seed_quality(root: Path) -> None:
-    (root / "CMakeLists.txt").write_text(CMAKE)
-    (root / "CMakePresets.json").write_text(PRESETS)
-    (root / ".clang-tidy").write_text(TIDY)
-    (root / ".github" / "workflows").mkdir(parents=True, exist_ok=True)
-    (root / ".github" / "workflows" / "ci.yml").write_text(CI)
-    (root / "include").mkdir(exist_ok=True)
-    (root / "include" / "game.h").write_text("#pragma once\nint GameTick(int dt);\n")
-    (root / "tests" / "unit").mkdir(parents=True, exist_ok=True)
-    (root / "tests" / "unit" / "test_game.c").write_text(
-        '#include "game.h"\nint mock_open(void);\nint main(void) { return mock_open() + GameTick(1); }\n'
-    )
-
-
-def quality_rules(root: Path) -> list[str]:
-    return sorted({f.rule for f in quality.check(root)})
-
-
-def test_a_quality_tree_that_holds_every_rule_passes(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    assert quality.check(tmp_path) == []
-
-
-def test_an_empty_tree_breaks_the_quality_rules(tmp_path: Path) -> None:
-    assert quality_rules(tmp_path) == ["quality.clang-tidy", "quality.sanitizers", "quality.warnings"]
-
-
-@pytest.mark.parametrize(
-    ("needle", "replacement"), [("-Wall ", ""), ("-Wextra ", ""), ("-Wpedantic ", ""), (" -Werror", "")]
-)
-def test_each_missing_warning_flag_is_a_finding(tmp_path: Path, needle: str, replacement: str) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "CMakeLists.txt").write_text(CMAKE.replace(needle, replacement))
-    assert quality_rules(tmp_path) == ["quality.warnings"]
-
-
-def test_msvc_strict_warnings_are_accepted(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "CMakeLists.txt").write_text(CMAKE.replace("-Wall -Wextra -Wpedantic -Werror", "/W4 /WX"))
-    assert quality.check(tmp_path) == []
-
-
-def test_clang_tidy_needs_checks_and_warnings_as_errors(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / ".clang-tidy").write_text("Checks: 'bugprone-*'\n")
-    assert [f.message for f in quality.check(tmp_path)] == ["WarningsAsErrors must be '*'"]
-    (tmp_path / ".clang-tidy").write_text("WarningsAsErrors: '*'\n")
-    assert [f.message for f in quality.check(tmp_path)] == ["no Checks are named"]
-    (tmp_path / ".clang-tidy").unlink()
-    assert quality_rules(tmp_path) == ["quality.clang-tidy"]
-
-
-def test_sanitizer_presets_and_ci_are_both_needed(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "CMakePresets.json").write_text(PRESETS.replace("fsanitize=undefined", "fno-common"))
-    assert [f.message for f in quality.check(tmp_path)] == ["no undefined behavior sanitizer preset"]
-    (tmp_path / "CMakePresets.json").write_text(PRESETS.replace("fsanitize=address", "fno-common"))
-    assert [f.message for f in quality.check(tmp_path)] == ["no address sanitizer preset"]
-    seed_quality(tmp_path)
-    (tmp_path / ".github" / "workflows" / "ci.yml").write_text("jobs: {}\n")
-    assert [f.message for f in quality.check(tmp_path)] == ["no CI job runs a sanitizer preset"]
-
-
-@pytest.mark.parametrize(
-    ("timeout", "ok"), [("0.1", True), ("0.05", True), ("1", False), ("30", False), ("0.2", False)]
-)
-def test_unit_test_timeouts_are_at_most_100_ms(tmp_path: Path, timeout: str, ok: bool) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "CMakeLists.txt").write_text(CMAKE.replace("TIMEOUT 0.1", f"TIMEOUT {timeout}"))
-    assert (quality.check(tmp_path) == []) is ok
-    if not ok:
-        assert quality_rules(tmp_path) == ["quality.test-timeout"]
-
-
-def test_unit_tests_without_a_timeout_are_refused(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "CMakeLists.txt").write_text(CMAKE.replace("set_tests_properties(unit PROPERTIES TIMEOUT 0.1)\n", ""))
-    assert quality_rules(tmp_path) == ["quality.test-timeout"]
-
-
-@pytest.mark.parametrize(
-    "call",
-    ['fopen("x", "r")', "socket(1, 2, 3)", "usleep(5)", 'system("ls")', 'getenv("HOME")', "SDL_Init(0)", "open(p, 0)"],
-)
-def test_real_io_in_a_unit_test_is_refused(tmp_path: Path, call: str) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "tests" / "unit" / "test_io.c").write_text(f"int main(void) {{\n    {call};\n    return 0;\n}}\n")
-    found = [(f.rule, f.path) for f in quality.check(tmp_path)]
-    assert found == [("quality.mocked-io", "tests/unit/test_io.c:2")]
-
-
-def test_a_mocked_call_and_a_comment_are_not_real_io(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "tests" / "unit" / "test_ok.c").write_text(
-        'int main(void) {\n    /* fopen("x") */ ops->read(1); mock_fopen(); return 0;\n}\n'
-    )
-    assert quality.check(tmp_path) == []
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "#ifdef __cplusplus",
-        'extern "C" {',
-        "namespace x {",
-        "template <class T>",
-        "#include <vector>",
-        "#include <cstdint>",
-    ],
-)
-def test_a_declared_c23_header_has_no_cplusplus(tmp_path: Path, line: str) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "include" / "bad.h").write_text(f"#pragma once\n{line}\nint Bad(void);\n")
-    found = [f for f in quality.check(tmp_path) if f.rule == "quality.c23-header"]
-    assert [f.path for f in found] == ["include/bad.h:2"]
-
-
-def test_a_cplusplus_header_suffix_is_refused_under_c23(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "include" / "x.hpp").write_text("#pragma once\n")
-    assert [(f.rule, f.path) for f in quality.check(tmp_path)] == [("quality.c23-header", "include/x.hpp")]
-
-
-def test_an_uppercase_header_is_read_under_c23(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "include" / "BAD.H").write_text("#pragma once\nnamespace x {\n}\n")
-    (tmp_path / "include" / "X.HPP").write_text("#pragma once\n")
-    found = [(f.rule, f.path) for f in quality.check(tmp_path)]
-    assert found == [("quality.c23-header", "include/BAD.H:2"), ("quality.c23-header", "include/X.HPP")]
-
-
-def test_headers_are_free_when_c23_is_not_declared(tmp_path: Path) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "CMakeLists.txt").write_text(CMAKE.replace("set(CMAKE_C_STANDARD 23)\n", ""))
-    (tmp_path / "include" / "x.h").write_text('#ifdef __cplusplus\nextern "C" {\n#endif\n')
-    assert quality.check(tmp_path) == []
+def test_the_hygiene_entry_reports_the_current_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "game.z64").write_bytes(b"x")
+    assert hygiene.main() == 1
+    assert "hygiene: 1 findings" in capsys.readouterr().out
 
 
 # The umbrella and the CLI.
 
 
-def test_traits_are_read_from_the_files(tmp_path: Path, n64_tree: Tree) -> None:
-    assert umbrella.detect(tmp_path) == umbrella.Traits(decomp=False, port=False, library=False)
+def test_check_refuses_a_tree_that_is_no_decomp(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "CMakeLists.txt").write_text("project(x)\n")
-    assert umbrella.detect(tmp_path) == umbrella.Traits(decomp=False, port=True, library=False)
-    assert umbrella.detect(n64_tree.root) == umbrella.Traits(decomp=True, port=False, library=False)
-
-
-def test_a_plain_tree_runs_hygiene_and_names_every_skip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "README.md").write_text("# x\n")
-    assert main(["--project", str(tmp_path), "check"]) == 0
-    out = capsys.readouterr().out.splitlines()
-    assert out[0] == "check: decomp no, port no, library no"
-    assert "hygiene: 0 findings" in out
-    assert [line.split(":")[0] for line in out if "skipped" in line] == [
-        "lint",
-        "phase",
-        "readme",
-        "quality",
-        "cache",
-        "wiki",
-        "spec",
-    ]
-    assert out[-1] == "check: 0 findings"
-
-
-def test_a_port_tree_runs_the_port_guards(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    seed_quality(tmp_path)
-    (tmp_path / "tool.py").write_text("x = 1\n")
     assert main(["--project", str(tmp_path), "check"]) == 1
-    out = capsys.readouterr().out
-    assert "check: decomp no, port yes, library no" in out
-    assert "tool.py: hygiene.stray-language: a .py file" in out
-    for name in ("quality", "cache", "wiki", "spec"):
-        assert f"\n{name}: " in out
-    assert "lint: skipped" in out
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "check reads decomps only, motech_guard checks native code" in captured.err
 
 
 def test_a_decomp_tree_runs_lint_and_the_phase_structure(n64_tree: Tree, capsys: pytest.CaptureFixture[str]) -> None:
@@ -624,11 +435,10 @@ def test_a_decomp_tree_runs_lint_and_the_phase_structure(n64_tree: Tree, capsys:
     write(n64_tree.root, "src/game/stub.c", "void Stub(void) { }\n", pad=False)
     assert main(["--project", str(n64_tree.root), "check"]) == 1
     out = capsys.readouterr().out
-    assert "check: decomp yes, port no, library no" in out
     assert "structure.root-source: a source file is never dumped in the root" in out
     assert "structure.stub-file" in out
     assert "hygiene.rom" in out
-    assert "readme: skipped" not in out and "\nreadme: " in out
+    assert all(f"\n{name}: " in out for name in ("readme", "wiki", "spec"))
 
 
 def test_an_unreadable_phase_state_is_a_finding(
@@ -675,7 +485,9 @@ def test_install_hooks_needs_a_repository(tmp_path: Path, capsys: pytest.Capture
     assert "top folder of a git repository" in capsys.readouterr().err
 
 
-def test_the_installed_hook_blocks_a_push_when_check_fails(tmp_path: Path) -> None:
+def test_the_installed_hook_blocks_a_push_when_check_fails(n64_tree: Tree) -> None:
+    tmp_path = n64_tree.root
+    build_tree(n64_tree)
     git_run(tmp_path, "init", "-q", "-b", "main")
     (tmp_path / "game.z64").write_bytes(b"x")
     git_run(tmp_path, "add", "-f", "game.z64")

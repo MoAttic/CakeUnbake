@@ -39,6 +39,6 @@ It skips any folder named `lib`, `sdk` or `Sdk`.
 ## Gates
 
 - `cakeunbake spec --check` MUST fail with a nonzero exit when a generated file is stale, missing or left over.
-- `cakeunbake check` MUST run the same parity test, in the spec guard of every decomp and port.
+- `cakeunbake check` MUST run the same parity test, in the spec guard of every decomp.
 - `cakeunbake check` MUST fail on a public function or struct with no `@behavior` text.
 - A generated file MUST NOT be edited by hand. Run `cakeunbake spec` and commit the result.

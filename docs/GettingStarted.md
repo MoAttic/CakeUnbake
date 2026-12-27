@@ -12,18 +12,18 @@ pip install "cakeunbake @ $repo" \
     "cakeunbake-asm @ $repo#subdirectory=plugins/languages/asm"
 ```
 
-The other packages are `cakeunbake-ps2` in `plugins/consoles/ps2` and `cakeunbake-cpp` in `plugins/languages/cpp`. A library or port with no `cakeunbake.toml` still needs the language plugins.
+The other packages are `cakeunbake-ps2` in `plugins/consoles/ps2` and `cakeunbake-cpp` in `plugins/languages/cpp`. A tree with no `cakeunbake.toml` still needs the language plugins for `cakeunbake spec`.
 
 ## Quickstart
 
-Run these inside a decomp, port or library repository.
+Run these inside a decomp repository.
 
 ```sh
 cakeunbake check
 cakeunbake install-hooks
 ```
 
-`check` runs every guard that fits the repository and names the ones it skips. `install-hooks` runs it before each push. `cakeunbake --help` lists every command.
+`check` runs every guard of a decomp and refuses any other tree. `install-hooks` runs it before each push. `cakeunbake --help` lists every command.
 
 A decomp names its console in `cakeunbake.toml`, as the [plugin contract](Plugins) describes.
 

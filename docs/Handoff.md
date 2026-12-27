@@ -4,7 +4,7 @@ This page is normative. The key words MUST, MUST NOT, SHOULD and MAY are used as
 
 ## The three layers
 
-A contributor who takes over a decomp or a port meets three layers. Each layer runs the same rules.
+A contributor who takes over a decomp meets three layers. Each layer runs the same rules.
 
 1. The local hook MUST be installed with `cakeunbake install-hooks`. It writes `.git/hooks/pre-push` and runs `cakeunbake check` before each push.
 2. The CI gate MUST run `bin/test`, `bin/lint` and `bin/hygiene` on every pull request and push. It MUST check every commit message.
@@ -14,14 +14,9 @@ A rule MUST NOT have a switch. A bypass of one layer is caught by the next.
 
 ## The check command
 
-`cakeunbake check` MUST read the repository and run every guard that applies. It MUST name each guard it skips, with the reason.
+`cakeunbake check` MUST run every guard of a decomp. It MUST refuse a tree with no `cakeunbake.toml`. `motech_guard` checks games and libraries.
 
-- Every repository runs hygiene.
-- A decomp repository has `cakeunbake.toml`. It runs lint, the phase structure rules and the readme rules.
-- A library repository has a root `CMakeLists.txt` that declares a library target named after its project. Its public headers sit in `include/<target>/`, and no executable has that name.
-- A library runs quality and the wiki rules. It skips cache, spec and the Header and Blobs pages, which are rules of a game port.
-- A port repository has any other root `CMakeLists.txt`. It runs quality and cache.
-- A decomp or a port repository runs the wiki rules and the spec freshness rules.
+- A decomp runs hygiene, lint, the phase structure rules, the readme rules, the wiki rules and the spec rules.
 - `cakeunbake plugins` prints the Console by Language matrix of the console and language plugins.
 
 The exit code MUST be 1 when any guard that ran has a finding.
@@ -32,14 +27,6 @@ The exit code MUST be 1 when any guard that ran has a finding.
 - A tree MUST NOT track a private host name, a private address or an absolute host path.
 - A commit MUST be one `type(scope): subject` line. It MUST NOT carry an AI trailer.
 - A tracked text file and a commit message MUST NOT write an internal ruling number. Rule `hygiene.internal-ruling` has no waiver.
-- A port or a library repository MUST NOT hold Python, JavaScript, Ruby, Perl, Lua, PHP, PowerShell or batch files.
-
-## Quality rules
-
-- The build MUST turn on strict compiler warnings and a clang-tidy config with warnings as errors.
-- CI MUST run address and undefined behavior sanitizer presets.
-- A unit test MUST time out within 100 ms. A unit test MUST NOT do real I/O.
-- When CMake declares C23, a header MUST be pure ISO C23. It MUST NOT hold a C++ guard.
 
 ## Code rules
 

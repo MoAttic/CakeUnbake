@@ -32,7 +32,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from cakeunbake.guard.cache import Finding
+from cakeunbake.guard.finding import Finding
 from cakeunbake.project import FILE_NAME, ProjectError, load
 
 README = "README.md"

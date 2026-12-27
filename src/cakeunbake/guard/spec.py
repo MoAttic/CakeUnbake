@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from cakeunbake.guard.cache import Finding
+from cakeunbake.guard.finding import Finding
 from cakeunbake.guard.hygiene import tracked_files
 from cakeunbake.guard.lint import PARAM_TAG, doc_parts, docblock, is_library_path, tracked_sources
 from cakeunbake.guard.source import definitions, language, strip, type_definitions

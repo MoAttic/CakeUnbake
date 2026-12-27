@@ -19,7 +19,7 @@ Every rule about how documentation is written, named, generated or kept MUST liv
 
 ## File names
 
-- Every non-mirrored Markdown file in `docs/` MUST have a strict PascalCase name, such as `BuildCaching.md`.
+- Every non-mirrored Markdown file in `docs/` MUST have a strict PascalCase name, such as `ReadmeGenerator.md`.
 - A non-mirrored name MUST NOT hold a hyphen, an underscore, a space or a run of capitals.
 - A digit MUST follow a word, as in `Phase4ShimRemoval.md`.
 - `_Sidebar.md` is the only exception among non-mirrored pages.

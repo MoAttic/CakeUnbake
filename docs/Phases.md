@@ -2,7 +2,7 @@
 
 CakeUnbake enforces seven vertical phases (0 through 6) from binary extraction to a pure native engine. A phase closes only after every earlier phase passes.
 
-Documentation is a **continuous track from Phase 0 through every phase** under `docs/` (plain Markdown plus D2 diagrams mirrored one way to GitHub Wiki). Shim removal leans on that recorded quirk and subsystem documentation. Builds stay warm through [Build Caching](BuildCaching).
+Documentation is a **continuous track from Phase 0 through every phase** under `docs/` (plain Markdown plus D2 diagrams mirrored one way to GitHub Wiki). Shim removal leans on that recorded quirk and subsystem documentation.
 
 ## Clean Code Milestones
 

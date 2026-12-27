@@ -10,8 +10,6 @@ Rules, each with a finding id:
   text file or in a commit message. No waiver exists, and no configuration turns the rule off.
 - hygiene.ai-trailer: no commit carries an AI attribution trailer.
 - hygiene.commit-format: each commit is one `type(scope): subject` line of at most 100 characters, with no body.
-- hygiene.stray-language: a C or C++ port or library repository holds no Python, JavaScript, Ruby, Perl, Lua, PHP,
-  PowerShell or batch file. Shell and CMake stay.
 
 Commits are read from `origin/main..HEAD`, else `main..HEAD`, else the last commit alone.
 """
@@ -20,10 +18,10 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
-from cakeunbake.guard.cache import Finding
-from cakeunbake.language import is_c_family
+from cakeunbake.guard.finding import Finding
 
 ROM_SUFFIXES = frozenset(
     {
@@ -35,7 +33,6 @@ BINARY_SUFFIXES = frozenset(
     {".exe", ".dll", ".so", ".dylib", ".apk", ".elf", ".o", ".obj", ".a", ".lib", ".sym", ".lnk", ".zip", ".7z", ".gz"}
 )
 TEXT_BINARY_EXCEPTIONS = frozenset({"COPYING.LIB"})
-SCRIPT_SUFFIXES = frozenset({".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".lua", ".php", ".ps1", ".bat", ".cmd"})
 N64_MAGIC = frozenset({bytes.fromhex("80371240"), bytes.fromhex("37804012"), bytes.fromhex("40123780")})
 OTHER_MAGIC = (b"NES\x1a", b"\x7fELF", b"MZ")
 LARGE_BINARY = 1024 * 1024
@@ -139,23 +136,6 @@ def _self_description(rel: str) -> bool:
     return rel in ("bin/hygiene", "src/cakeunbake/guard/hygiene.py")
 
 
-def script_findings(root: Path, files: list[Path]) -> list[Finding]:
-    """`hygiene.stray-language`: scripting language files in a C or C++ port or library repository."""
-    return [
-        Finding(
-            "hygiene.stray-language",
-            _rel(root, p),
-            f"a {p.suffix} file has no place in a C or C++ port or library repository",
-        )
-        for p in files
-        if p.suffix.lower() in SCRIPT_SUFFIXES
-    ]
-
-
-def has_c_family(files: list[Path]) -> bool:
-    return any(is_c_family(p.name) for p in files)
-
-
 def commit_range(root: Path) -> list[str]:
     """The git arguments that list the commits to read."""
     for base in ("origin/main", "main"):
@@ -195,16 +175,25 @@ def commit_findings(root: Path) -> list[Finding]:
     return out
 
 
-def check(root: Path, port: bool = False) -> list[Finding]:
+def check(root: Path) -> list[Finding]:
     """Check a tree and its commits.
 
     @param root the repository folder
-    @param port true for a C or C++ port or library repository, which also refuses scripting language files
     @return one finding per broken rule, empty when every rule holds
     """
     files = tracked_files(root)
     findings = file_findings(root, files)
-    if port:
-        findings += script_findings(root, files)
     findings += commit_findings(root)
     return findings
+
+
+def main() -> int:
+    """Check the hygiene of the repository in the current folder, which this framework runs on itself."""
+    findings = check(Path.cwd())
+    lines = [finding.text() for finding in findings] + [f"hygiene: {len(findings)} findings"]
+    sys.stdout.write("\n".join(lines) + "\n")
+    return 1 if findings else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

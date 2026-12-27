@@ -46,5 +46,5 @@ shopt -s nullglob
 if [[ ! -x .venv/bin/python || "$(sha256sum pyproject.toml plugins/*/*/pyproject.toml)" != "$(cat .venv/.pyproject.sha256 2>/dev/null)" ]]; then
     bin/dev-setup
 fi
-.venv/bin/python -m cakeunbake --project . check || status=1
+.venv/bin/python -m cakeunbake.guard.hygiene || status=1
 exit "$status"

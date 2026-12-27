@@ -51,4 +51,3 @@ Phase 3 proves the decomp byte exact, then deletes the console graphics high lev
 - **Phases 0 and 1 to Port Gate 1:** Recompilation and installers.
 - **Phases 2 and 3 to Port Gate 2:** The 1.0 native port, byte exact across regional releases.
 - **Phases 3 through 6:** Shim removal, high frame rate overhaul, rollback netcode, browser builds and sandboxed modding, with console saves kept.
-- Faster builds through [Build Caching](BuildCaching) help every phase.

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from cakeunbake.cli import main
-from cakeunbake.guard import spec, umbrella, wiki
+from cakeunbake.guard import spec, wiki
 from cakeunbake.guard.spec import (
     BEGIN,
     END,
@@ -589,33 +589,15 @@ def test_the_whole_gate_is_clean_after_a_write(tmp_path: Path) -> None:
     assert check(root, standalone_sources(root)) == []
 
 
-def test_the_umbrella_runs_the_spec_guard_for_a_port(tmp_path: Path) -> None:
-    root = repo(tmp_path / "r")
-    outcomes = {o.name: o for o in umbrella.run(root)}
-    assert outcomes["spec"].skipped == ""
-    assert {f.rule for f in outcomes["spec"].findings} == {"spec.stale"}
-    generate(root)
-    assert umbrella.run(root)[-1].name == "spec" and umbrella.run(root)[-1].findings == []
-    (root / "src/main.c").write_text(MAIN_C.replace(" * @behavior Runs the game loop.\n", ""))
-    rules = sorted(f.rule for f in {o.name: o for o in umbrella.run(root)}["spec"].findings)
-    assert rules == ["spec.behavior", "spec.stale"]
-
-
-def test_the_umbrella_skips_the_spec_guard_for_a_plain_tree(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "README.md").write_text("# x\n")
-    assert main(["--project", str(tmp_path), "check"]) == 0
-    assert "spec: skipped, neither a decomp nor a port repository" in capsys.readouterr().out
-
-
-def test_check_exits_nonzero_on_drift_and_zero_when_the_spec_is_fresh(
+def test_spec_check_exits_nonzero_on_drift_and_zero_when_the_spec_is_fresh(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     root = repo(tmp_path / "r")
-    assert main(["--project", str(root), "check"]) == 1
+    assert main(["--project", str(root), "spec", "--check"]) == 1
     assert "spec.stale" in capsys.readouterr().out
     generate(root)
-    main(["--project", str(root), "check"])
-    assert "spec: 0 findings" in capsys.readouterr().out
+    assert main(["--project", str(root), "spec", "--check"]) == 0
+    assert "spec: 0 stale" in capsys.readouterr().out
 
 
 FINDING = (

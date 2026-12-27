@@ -3,7 +3,6 @@
 - [Plugins](Plugins)
 - [Vertical Phases](Phases)
 - [Phase 4 Shim Removal](Phase4ShimRemoval)
-- [Build Caching](BuildCaching)
 - [Guardrails](Guardrails)
 - [Handoff](Handoff)
 - [Meta](Meta)

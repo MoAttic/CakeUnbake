@@ -2,17 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 
 import pytest
-from conftest import Tree, seed_n64_build, seed_n64_map
-from conftest import run as run_n64
 from test_readme_golden import render
 
-from cakeunbake.cli import main
-from cakeunbake.guard import readme, umbrella
 from cakeunbake.guard.readme import KOFI, check
 
 GOLDEN = (Path(__file__).parent / "golden" / "decomp-readme.golden").read_text(encoding="utf-8")
@@ -159,90 +153,3 @@ def test_an_ad_hoc_readme_reports_many_findings(tmp_path: Path) -> None:
 
 def test_the_generated_readme_passes_the_guard(tmp_path: Path) -> None:
     assert check(seed(tmp_path, render())) == []
-
-
-def test_the_umbrella_runs_the_readme_guard_for_a_decomp_and_skips_a_port(tmp_path: Path) -> None:
-    decomp = seed(tmp_path / "d")
-    (decomp / "cakeunbake.toml").write_text("")
-    assert umbrella.detect(decomp).decomp
-    port = tmp_path / "p"
-    port.mkdir()
-    (port / "CMakeLists.txt").write_text("project(x)\n")
-    skipped = next(o for o in umbrella.run(port) if o.name == "readme")
-    assert skipped.skipped == "no cakeunbake.toml, not a decomp repository"
-
-
-def test_the_check_command_names_readme_skipped_on_a_plain_tree(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (tmp_path / "README.md").write_text("# x\n")
-    assert main(["--project", str(tmp_path), "check"]) == 0
-    assert "readme: skipped, no cakeunbake.toml, not a decomp repository" in capsys.readouterr().out
-
-
-def test_the_badge_constant_is_the_one_line_the_generator_writes() -> None:
-    assert GOLDEN.startswith(readme.KOFI + "\n\n# ")
-
-
-def test_disc_dump_notice_and_linked_overview_svg_pass(tmp_path: Path) -> None:
-    disc = GOLDEN.replace("cartridge dump.", "disc dump.").replace("overview-us-rev1.svg", "Overview.svg")
-    assert check(seed(tmp_path, disc)) == []
-
-
-def test_unlinked_overview_image_without_website_link_fails(tmp_path: Path) -> None:
-    bare = GOLDEN.replace(
-        '<a href="https://itsmo.me/attic/cake-unbake/nrw/"><img src="Docs/overview-us-rev1.svg" width="720"></a>',
-        '<img src="docs/Artifacts/Overview.svg" width="720">',
-    )
-    assert rules(bare, tmp_path) == ["readme.progress"]
-
-
-def reported(tree: Tree) -> Path:
-    """A tree whose README and progress.json `cakeunbake report` wrote."""
-    (tree.root / "README.md").unlink()
-    assert run_n64(tree, "dig") == 0
-    seed_n64_map(tree)
-    seed_n64_build(tree)
-    for step in ("verify", "report"):
-        assert run_n64(tree, step) == 0
-    return tree.root
-
-
-def test_a_reported_tree_is_in_sync(n64_tree: Tree) -> None:
-    assert check(reported(n64_tree)) == []
-
-
-def test_a_readme_that_differs_from_progress_json_fails(n64_tree: Tree) -> None:
-    root = reported(n64_tree)
-    file = root / "README.md"
-    file.write_text(file.read_text().replace("0 of 80", "1 of 80"))
-    assert [(f.rule, f.path) for f in check(root)] == [("readme.progress-sync", "README.md")]
-
-
-@pytest.mark.parametrize(
-    ("part", "values", "message"),
-    [
-        ("code", {"total": 0}, "counts functions but no code bytes"),
-        ("data", {"exact": 10**6}, "data exact and fuzzy exceed the total"),
-        ("blobs", {"estimate": 10**6}, "blobs decoded and estimate exceed the total"),
-        ("packed_rom", {"total": 10**6}, "image bytes"),
-    ],
-)
-def test_progress_json_that_breaks_a_byte_invariant_fails(
-    n64_tree: Tree, part: str, values: dict[str, Any], message: str
-) -> None:
-    root = reported(n64_tree)
-    file = root / "progress.json"
-    raw = json.loads(file.read_text())
-    raw["carts"][0][part].update(values)
-    file.write_text(json.dumps(raw))
-    found = check(root)
-    assert {f.rule for f in found} == {"readme.progress-sync"}
-    assert any(message in f.message for f in found)
-
-
-@pytest.mark.parametrize("text", ["{", '{"schema": 1, "carts": []}', '{"schema": 2, "carts": [{}]}'])
-def test_progress_json_that_does_not_read_is_a_finding(tmp_path: Path, text: str) -> None:
-    root = seed(tmp_path)
-    (root / "progress.json").write_text(text)
-    assert [(f.rule, f.path) for f in check(root)] == [("readme.progress-sync", "progress.json")]

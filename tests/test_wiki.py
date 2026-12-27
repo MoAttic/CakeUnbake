@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from cakeunbake.cli import main
 from cakeunbake.guard import wiki
 from cakeunbake.guard.spec import GENERATED
 from cakeunbake.guard.wiki import SENTENCE_WORDS, blocks, check, sentences, words
@@ -429,17 +428,8 @@ def test_the_normative_pages_of_this_repository_obey_every_wiki_rule(name: str) 
 def test_this_repository_docs_folder_holds_the_layout_rules() -> None:
     files = sorted(p for p in (ROOT / "docs").rglob("*") if p.is_file())
     found = wiki.pages(ROOT, files)
-    assert wiki.layout_findings(ROOT, files, found, "", anatomy=True) == []
+    assert wiki.layout_findings(ROOT, files, found, "") == []
     links = (ROOT / "docs" / "_Sidebar.md").read_text()
     for page in found:
         if page.name != "_Sidebar.md":
             assert f"({page.stem})" in links, page.name
-
-
-def test_check_runs_the_wiki_guard_for_a_decomp_or_a_port(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "CMakeLists.txt").write_text("project(x)\n")
-    seed(tmp_path, "# Rules\n\nThis is AMAZING!\n")
-    assert main(["--project", str(tmp_path), "check"]) == 1
-    out = capsys.readouterr().out
-    assert "wiki.keywords" in out and "wiki.filler" in out and "wiki.rambling" in out
-    assert "wiki: 4 findings" in out
