@@ -5,6 +5,7 @@ Rules, each with a finding id:
 - hygiene.rom: no ROM, disc image or dump is tracked, by file name or by the magic bytes at the top of the file.
 - hygiene.game-binary: no executable, library or object file is tracked, and no binary file over 1 MiB.
 - hygiene.private-host: no private host name, private address or absolute host path in a text file.
+- hygiene.binary: this framework itself tracks no binary file but a small PNG under `docs/assets/`.
 - hygiene.banned-word: one banned word is never written in any tracked text file.
 - hygiene.internal-ruling: the word for an internal decision, in any case, is never followed by digits in a tracked
   text file or in a commit message. No waiver exists, and no configuration turns the rule off.
@@ -54,6 +55,8 @@ INTERNAL_RULING = re.compile("ruling" + r"[\s#:.-]{0,3}\d+", re.I)
 RULING_MESSAGE = "an internal ruling number is never written, state the rule in words"
 COMMIT_FORMAT = re.compile(r"^[a-z]+\([^\s()]+\)!?: \S.*$")
 COMMIT_MAX = 100
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+README_IMAGE = 65536
 
 
 def git(root: Path, *args: str) -> str | None:
@@ -187,9 +190,31 @@ def check(root: Path) -> list[Finding]:
     return findings
 
 
+def _readme_image(rel: str, data: bytes) -> bool:
+    """True for the one binary this repository tracks: a real PNG of at most 64 KiB under docs/assets/."""
+    return (
+        rel.startswith("docs/assets/") and rel.endswith(".png") and data[:8] == PNG_MAGIC and len(data) <= README_IMAGE
+    )
+
+
+def binary_findings(root: Path, files: list[Path]) -> list[Finding]:
+    """Every file that is no UTF-8 text and no image of the README."""
+    out: list[Finding] = []
+    for path in files:
+        rel, data = _rel(root, path), path.read_bytes()
+        try:
+            text = "\0" not in data.decode()
+        except UnicodeDecodeError:
+            text = False
+        if not text and not _readme_image(rel, data):
+            out.append(Finding("hygiene.binary", rel, "binary content is never tracked"))
+    return out
+
+
 def main() -> int:
     """Check the hygiene of the repository in the current folder, which this framework runs on itself."""
-    findings = check(Path.cwd())
+    root = Path.cwd()
+    findings = check(root) + binary_findings(root, tracked_files(root))
     lines = [finding.text() for finding in findings] + [f"hygiene: {len(findings)} findings"]
     sys.stdout.write("\n".join(lines) + "\n")
     return 1 if findings else 0

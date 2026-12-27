@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 from pathlib import Path
 
 import pytest
 from conftest import Tree, seed_build
+from fake_git import git, repositories  # noqa: F401
 
 from cakeunbake.cli import main
 from cakeunbake.guard.cheats import (
@@ -23,13 +22,15 @@ from cakeunbake.guard.cheats import (
 )
 from cakeunbake.guard.lint import RULES, docblock, lint, matches_case, param_names, returns_value
 from cakeunbake.guard.phase import PhaseState, blockers, gate_lines, phases
-from cakeunbake.guard.ratchet import ratchet
+from cakeunbake.guard.ratchet import changed_lines, ratchet
 from cakeunbake.guard.source import definitions, strip, type_definitions
 from cakeunbake.phase1.model import Symbol, Unit, write_symbols, write_units
 from cakeunbake.pipeline import dig_dir
 from cakeunbake.project import ProjectError, load
 from cakeunbake.recipe.steps import Step, append
 from cakeunbake_n64 import plugin as n64
+
+pytestmark = pytest.mark.usefixtures("repositories")
 
 
 def rules(text: str) -> list[str]:
@@ -552,23 +553,11 @@ def test_a_raw_filename_in_the_map_keeps_phase_two_open(n64_tree: Tree) -> None:
 # The touched function ratchet.
 
 
-def git(root: Path, *args: str) -> str:
-    env = {
-        **os.environ,
-        "GIT_AUTHOR_NAME": "t",
-        "GIT_AUTHOR_EMAIL": "t@example.test",
-        "GIT_COMMITTER_NAME": "t",
-        "GIT_COMMITTER_EMAIL": "t@example.test",
-    }
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True, env=env)
-    return done.stdout
-
-
 def commit_all(root: Path) -> None:
     if not (root / ".git").exists():
         git(root, "init", "-q")
     git(root, "add", "-A")
-    git(root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base")
+    git(root, "commit", "-q", "-m", "base")
 
 
 LEGACY_C = (
@@ -660,6 +649,15 @@ def test_the_ratchet_reads_a_staged_new_file_against_an_older_ref(n64_tree: Tree
     commit_all(root)
     assert ratchet_of(root) == []
     assert len(ratchet_of(root, base)) == 1
+
+
+def test_a_change_that_only_takes_a_line_away_touches_the_lines_around_it(n64_tree: Tree) -> None:
+    root = legacy_tree(n64_tree)
+    path = root / "src/game/legacy.c"
+    lines = path.read_text().splitlines(keepends=True)
+    at = next(number for number, line in enumerate(lines) if "int a = 1;" in line)
+    path.write_text("".join(lines[:at] + lines[at + 1 :]))
+    assert changed_lines(root, "HEAD") == {"src/game/legacy.c": [(at, at + 1)]}
 
 
 def test_the_ratchet_refuses_an_unknown_ref_and_a_flag(n64_tree: Tree, capsys: pytest.CaptureFixture[str]) -> None:

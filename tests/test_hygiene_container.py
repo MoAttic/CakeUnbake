@@ -5,6 +5,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+from fake_git import answer, git, repositories  # noqa: F401
+
 from cakeunbake.guard import hygiene
 
 
@@ -20,20 +23,20 @@ def test_git_passes_safe_directory(tmp_path: Path, monkeypatch) -> None:
     assert seen[0][:3] == ["git", "-c", f"safe.directory={tmp_path.resolve()}"]
 
 
+@pytest.mark.usefixtures("repositories")
 def test_untrusted_owner_never_scans_venv(tmp_path: Path, monkeypatch) -> None:
     """A git that refuses unless safe.directory is set must still list tracked files, never rglob the venv."""
     (tmp_path / "a.txt").write_text("a\n")
     (tmp_path / ".venv").mkdir()
     (tmp_path / ".venv" / "junk.txt").write_text("x\n")
-    real = subprocess.run
     safe = f"safe.directory={tmp_path.resolve()}"
 
     def strict_run(command, **kwargs):
         if safe not in command:
             return subprocess.CompletedProcess(command, 128, stdout=b"", stderr=b"dubious ownership")
-        return real(command, **kwargs)
+        return answer(command, **kwargs)
 
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "add", "a.txt"], check=True)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "a.txt")
     monkeypatch.setattr(hygiene.subprocess, "run", strict_run)
     assert hygiene.tracked_files(tmp_path) == [tmp_path / "a.txt"]

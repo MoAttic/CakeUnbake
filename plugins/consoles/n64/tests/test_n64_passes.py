@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import subprocess
+import runpy
 import sys
 from pathlib import Path
 
@@ -29,16 +29,13 @@ def test_every_pass_is_a_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
     assert len({row.name for row in PASSES}) == len(PASSES) == 13
 
 
-def test_the_installed_command_runs_a_pass(tmp_path: Path) -> None:
+def test_the_installed_command_runs_a_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     asm = tmp_path / "unit.s"
     asm.write_text("\tmfhi\t$2\n\tmult\t$3,$4\n")
-    done = subprocess.run(
-        [sys.executable, "-m", "cakeunbake", "n64", "hilo-hazard", str(asm)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
+    monkeypatch.setattr(sys, "argv", ["cakeunbake", "n64", "hilo-hazard", str(asm)])
+    with pytest.raises(SystemExit) as stop:
+        runpy.run_module("cakeunbake", run_name="__main__")
+    assert stop.value.code == 0
     assert asm.read_text() == "\tmfhi\t$2\n\tnop\n\tnop\n\tmult\t$3,$4\n"
 
 

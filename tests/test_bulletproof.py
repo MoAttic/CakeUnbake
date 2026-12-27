@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 from pathlib import Path
 
 import pytest
 from conftest import Tree
+from fake_git import git, repositories  # noqa: F401
 from test_guard import build_tree, write
 
 from cakeunbake.cli import main
@@ -26,6 +26,8 @@ PRIVATE_IP = ".".join(("10", "1", "2", "3"))
 LAN_HOST = "nas" + "." + "lan"
 HOST_FOLDER = "/" + "home" + "/someone/game"
 AI_TRAILER = "Co-Authored-By: " + "Cla" + "ude <noreply@example.com>"
+
+pytestmark = pytest.mark.usefixtures("repositories")
 
 
 def hit_rules(text: str) -> list[str]:
@@ -376,36 +378,29 @@ def test_commit_messages(message: str, rules: list[str]) -> None:
     assert [f.rule for f in hygiene.message_findings("a" * 40, message)] == rules
 
 
-def git_run(root: Path, *args: str) -> str:
-    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org"}
-    env |= {"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org", "GIT_CONFIG_GLOBAL": os.devnull}
-    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True, env=env)
-    return done.stdout
-
-
-def test_commits_are_read_from_a_real_repository(tmp_path: Path) -> None:
-    git_run(tmp_path, "init", "-q", "-b", "main")
+def test_commits_are_read_from_a_repository(tmp_path: Path) -> None:
+    git(tmp_path, "init", "-q", "-b", "main")
     (tmp_path / "a.txt").write_text("a\n")
-    git_run(tmp_path, "add", ".")
-    git_run(tmp_path, "commit", "-q", "-m", "feat(core): start")
-    git_run(tmp_path, "checkout", "-q", "-b", "work")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "feat(core): start")
+    git(tmp_path, "checkout", "-q", "-b", "work")
     (tmp_path / "b.txt").write_text("b\n")
-    git_run(tmp_path, "add", ".")
-    git_run(tmp_path, "commit", "-q", "-m", "wip things")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "wip things")
     assert hygiene.commit_range(tmp_path) == ["main..HEAD"]
     assert [f.rule for f in hygiene.check(tmp_path)] == ["hygiene.commit-format"]
-    git_run(tmp_path, "commit", "-q", "--amend", "-m", "fix(core): finish")
+    git(tmp_path, "commit", "-q", "--amend", "-m", "fix(core): finish")
     assert hygiene.check(tmp_path) == []
 
 
 def test_a_tracked_rom_in_a_repository_is_found_but_an_untracked_one_is_not(tmp_path: Path) -> None:
-    git_run(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "init", "-q", "-b", "main")
     (tmp_path / "ok.txt").write_text("ok\n")
     (tmp_path / "loose.z64").write_bytes(b"x")
-    git_run(tmp_path, "add", "ok.txt")
-    git_run(tmp_path, "commit", "-q", "-m", "feat(core): start")
+    git(tmp_path, "add", "ok.txt")
+    git(tmp_path, "commit", "-q", "-m", "feat(core): start")
     assert hygiene.check(tmp_path) == []
-    git_run(tmp_path, "add", "-f", "loose.z64")
+    git(tmp_path, "add", "-f", "loose.z64")
     assert [(f.rule, f.path) for f in hygiene.check(tmp_path)] == [("hygiene.rom", "loose.z64")]
 
 
@@ -456,7 +451,7 @@ def test_an_unreadable_phase_state_is_a_finding(
 
 
 def test_install_hooks_writes_an_executable_pre_push_hook(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    git_run(tmp_path, "init", "-q")
+    git(tmp_path, "init", "-q")
     assert main(["--project", str(tmp_path), "install-hooks"]) == 0
     hook = tmp_path / ".git" / "hooks" / "pre-push"
     assert f"install-hooks: wrote {hook}" in capsys.readouterr().out
@@ -469,7 +464,7 @@ def test_install_hooks_writes_an_executable_pre_push_hook(tmp_path: Path, capsys
 
 
 def test_install_hooks_never_replaces_a_foreign_hook(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    git_run(tmp_path, "init", "-q")
+    git(tmp_path, "init", "-q")
     hook = tmp_path / ".git" / "hooks" / "pre-push"
     hook.parent.mkdir(parents=True, exist_ok=True)
     hook.write_text("#!/bin/sh\nexit 0\n")
@@ -485,14 +480,22 @@ def test_install_hooks_needs_a_repository(tmp_path: Path, capsys: pytest.Capture
     assert "top folder of a git repository" in capsys.readouterr().err
 
 
-def test_the_installed_hook_blocks_a_push_when_check_fails(n64_tree: Tree) -> None:
-    tmp_path = n64_tree.root
+def test_the_installed_hook_runs_the_check_and_the_check_fails_on_a_tracked_rom(
+    n64_tree: Tree, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = n64_tree.root
     build_tree(n64_tree)
-    git_run(tmp_path, "init", "-q", "-b", "main")
-    (tmp_path / "game.z64").write_bytes(b"x")
-    git_run(tmp_path, "add", "-f", "game.z64")
-    path = umbrella.install_hook(tmp_path)
-    env = {**os.environ, "PYTHONPATH": str(Path(umbrella.__file__).resolve().parents[2])}
-    done = subprocess.run([str(path)], cwd=tmp_path, capture_output=True, text=True, check=False, env=env)
-    assert done.returncode == 1
-    assert "hygiene.rom" in done.stdout
+    git(root, "init", "-q", "-b", "main")
+    (root / "game.z64").write_bytes(b"x")
+    git(root, "add", "-f", "game.z64")
+    hook = umbrella.install_hook(root, "/env/bin/python").read_text().splitlines()
+    assert hook == [
+        "#!/bin/sh",
+        umbrella.HOOK_MARKER,
+        "set -e",
+        "root=$(git rev-parse --show-toplevel)",
+        'exec "/env/bin/python" -m cakeunbake --project "$root" check',
+    ]
+    capsys.readouterr()
+    assert main(["--project", str(root), "check"]) == 1
+    assert "hygiene.rom" in capsys.readouterr().out

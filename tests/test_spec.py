@@ -3,10 +3,10 @@ the overview picture and the hard drift gate."""
 
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
+from fake_git import git, repositories  # noqa: F401
 
 from cakeunbake.cli import main
 from cakeunbake.guard import spec, wiki
@@ -547,13 +547,14 @@ def test_a_hand_written_page_is_never_stale(tmp_path: Path) -> None:
     assert check_pages(root, standalone_sources(root), out) == []
 
 
+@pytest.mark.usefixtures("repositories")
 def test_untracked_generated_files_fail_in_a_git_repository(tmp_path: Path) -> None:
     root = repo(tmp_path / "r")
-    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True, capture_output=True)
+    git(root, "init", "-q")
     out = generate(root)
-    subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True)
+    git(root, "add", ".")
     assert check_pages(root, standalone_sources(root), out) == []
-    subprocess.run(["git", "-C", str(root), "rm", "-q", "--cached", "docs/src/main.md"], check=True)
+    git(root, "rm", "-q", "--cached", "docs/src/main.md")
     found = check_pages(root, standalone_sources(root), out)
     assert [(f.rule, f.path) for f in found] == [("spec.untracked", "docs/src/main.md")]
 

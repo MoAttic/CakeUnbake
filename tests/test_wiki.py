@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fake_git import git, repositories  # noqa: F401
 
 from cakeunbake.guard import wiki
 from cakeunbake.guard.spec import GENERATED
@@ -392,29 +393,14 @@ def test_sentences_and_words() -> None:
     assert words("A build's output-file is 12 bytes.") == 6
 
 
+@pytest.mark.usefixtures("repositories")
 def test_only_tracked_pages_are_read_in_a_repository(tmp_path: Path) -> None:
-    import subprocess
-
-    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True, capture_output=True)
+    git(tmp_path, "init", "-q")
     seed(tmp_path)
     (tmp_path / "docs" / "Draft.md").write_text("# Draft\n\nThis is AMAZING!\n")
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(tmp_path),
-            "add",
-            "docs/Rules.md",
-            "docs/Meta.md",
-            "docs/Home.md",
-            "docs/_Sidebar.md",
-            ".github",
-        ],
-        check=True,
-        capture_output=True,
-    )
+    git(tmp_path, "add", "docs/Rules.md", "docs/Meta.md", "docs/Home.md", "docs/_Sidebar.md", ".github")
     assert check(tmp_path) == []
-    subprocess.run(["git", "-C", str(tmp_path), "add", "docs/Draft.md"], check=True, capture_output=True)
+    git(tmp_path, "add", "docs/Draft.md")
     assert {r for r, _ in found(tmp_path)} >= {"wiki.rambling", "wiki.filler"}
 
 

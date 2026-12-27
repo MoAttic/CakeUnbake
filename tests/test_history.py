@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
+
+import pytest
+from fake_git import git, repositories  # noqa: F401
 
 from cakeunbake.phase1.history import extract_history, format_json, format_markdown, parse_progress
 
-
-def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
+pytestmark = pytest.mark.usefixtures("repositories")
 
 
 def _progress(code_m: int, code_t: int, funcs_m: int, funcs_t: int) -> dict[str, object]:
@@ -33,26 +33,24 @@ def _progress(code_m: int, code_t: int, funcs_m: int, funcs_t: int) -> dict[str,
 
 
 def test_extract_history_tracks_gains_and_denominator_drops(tmp_path: Path) -> None:
-    _git(tmp_path, "init")
-    _git(tmp_path, "config", "user.name", "Test")
-    _git(tmp_path, "config", "user.email", "test@example.com")
+    git(tmp_path, "init")
 
     pj = tmp_path / "progress.json"
     pj.write_text(json.dumps(_progress(500, 1000, 50, 100)), encoding="utf-8")
-    _git(tmp_path, "add", "progress.json")
-    _git(tmp_path, "commit", "-m", "chore: initial baseline")
+    git(tmp_path, "add", "progress.json")
+    git(tmp_path, "commit", "-m", "chore: initial baseline")
 
     # Matching gain (+)
     pj.write_text(json.dumps(_progress(750, 1000, 75, 100)), encoding="utf-8")
-    _git(tmp_path, "commit", "-am", "feat: match 25 functions")
+    git(tmp_path, "commit", "-am", "feat: match 25 functions")
 
     # No-op progress commit should be skipped
     (tmp_path / "progress.json").write_text(json.dumps(_progress(750, 1000, 75, 100), indent=2), encoding="utf-8")
-    _git(tmp_path, "commit", "-am", "chore: reformat progress json")
+    git(tmp_path, "commit", "-am", "chore: reformat progress json")
 
     # Discovery drop (-): overlay adds 50 new functions and 500 code bytes
     pj.write_text(json.dumps(_progress(750, 1500, 75, 150)), encoding="utf-8")
-    _git(tmp_path, "commit", "-am", "feat: discover overlay functions")
+    git(tmp_path, "commit", "-am", "feat: discover overlay functions")
 
     entries = extract_history(tmp_path)
     assert len(entries) == 3
@@ -72,9 +70,7 @@ def test_extract_history_tracks_gains_and_denominator_drops(tmp_path: Path) -> N
 
 
 def test_parse_canonical_report_schema(tmp_path: Path) -> None:
-    _git(tmp_path, "init")
-    _git(tmp_path, "config", "user.name", "Test")
-    _git(tmp_path, "config", "user.email", "test@example.com")
+    git(tmp_path, "init")
     pj = tmp_path / "progress.json"
     pj.write_text(
         json.dumps(
@@ -95,8 +91,8 @@ def test_parse_canonical_report_schema(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    _git(tmp_path, "add", "progress.json")
-    _git(tmp_path, "commit", "-m", "feat: canonical report schema")
+    git(tmp_path, "add", "progress.json")
+    git(tmp_path, "commit", "-m", "feat: canonical report schema")
     entries = extract_history(tmp_path)
     assert len(entries) == 1
     assert entries[0].code_pct == 50.0
