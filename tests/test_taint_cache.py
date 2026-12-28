@@ -114,9 +114,11 @@ def test_a_source_result_is_computed_once(tmp_path: Path, monkeypatch: pytest.Mo
     calls: list[int] = []
     original = cheats.c_hits
 
-    def counting(text: str, included: Sequence[cheats.Macro] = ()) -> list[cheats.Hit]:
+    def counting(
+        text: str, included: Sequence[cheats.Macro] = (), hardware: frozenset[str] = frozenset()
+    ) -> list[cheats.Hit]:
         calls.append(1)
-        return original(text, included)
+        return original(text, included, hardware)
 
     monkeypatch.setattr(cheats, "c_hits", counting)
     cache = TaintCache()

@@ -87,6 +87,7 @@ TYPEDEF_STRUCT = re.compile(
     r"\btypedef\s+(?:struct|union|enum)\s*(?P<tag>\w+)?\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\s*(?P<name>\w+)\s*;"
 )
 RESERVED = re.compile(r"^(__|_[A-Z])")
+_MNEMONIC = re.compile(r"[a-z][a-z0-9.]*")
 CHEATS = (
     "inline-asm",
     "pointer-offset",
@@ -214,6 +215,16 @@ def named_sources(paths: list[Path]) -> list[Path]:
     return list(dict.fromkeys(p for path in paths for p in (_sources_under(path) if path.is_dir() else [path])))
 
 
+def hardware_asm(project: Project) -> frozenset[str]:
+    """`[guard] hardware_asm`: the instructions no compiler emits from C, each a bare mnemonic such as `sync.p`.
+
+    A macro that holds one of them and nothing else is no `cheat.inline-asm`."""
+    value = project.guard.get("hardware_asm", [])
+    if not isinstance(value, list) or not all(isinstance(v, str) and _MNEMONIC.fullmatch(v) for v in value):
+        raise ProjectError("cakeunbake.toml: guard.hardware_asm must be a list of instruction names")
+    return frozenset(value)
+
+
 def tree_cache(project: Project) -> TaintCache:
     """What the files of a tree tell each other: includes, macros, and what the tracked source reads.
 
@@ -221,7 +232,7 @@ def tree_cache(project: Project) -> TaintCache:
     until then a reader may be a function that is not written yet."""
     maps = [project.version_dir(v.name) / "units.tsv" for v in project.versions]
     complete = bool(maps) and all(m.is_file() and "unmapped/" not in m.read_text(encoding="utf-8") for m in maps)
-    return TaintCache(Readers(tracked_sources(project), complete))
+    return TaintCache(Readers(tracked_sources(project), complete), hardware_asm(project))
 
 
 def is_library_path(project: Project, path: Path) -> bool:
@@ -268,7 +279,7 @@ def scan_file(
     scan.placeholders += [("INCLUDE_ASM", line_of(code, m.start())) for m in INCLUDE_ASM.finditer(code)]
     path = project.root / rel
     given = included_macros(project.root, path, project.include, cache) if path.is_file() else []
-    scan.findings += [Finding(rel, h.line, h.rule, h.text) for h in c_hits(text, given)]
+    scan.findings += [Finding(rel, h.line, h.rule, h.text) for h in c_hits(text, given, cache.hardware)]
     scan.findings += [
         Finding(rel, h.line, h.rule, f"{h.text} is a machine generated name, name what it holds")
         for h in machine_hits(text)

@@ -35,6 +35,12 @@ A pad is a field not found yet, whatever name it takes. The rule `structure.head
 - The reader check starts when no unit is unmapped and no `INCLUDE_ASM` is left, since a reader may be assembly until then. It skips a union, a struct no code uses and a struct whose values the source writes out.
 - `@readers` MUST NOT excuse a pad name. Rename the field.
 
+## Hardware instructions
+
+- `[guard] hardware_asm` lists the instructions that no compiler emits from C, such as `sync`, `sync.l` and `sync.p`.
+- A macro whose whole body is one `__asm__` statement of one listed instruction is no `cheat.inline-asm`, where it is defined or used. It takes no operand, no clobber and no second instruction.
+- All other inline assembly stays a cheat, and so does a listed instruction written outside such a macro.
+
 ## Budgets
 
 - A cheat rule, `style.machine-name` and `structure.stub-file` MUST NOT take a budget above zero.

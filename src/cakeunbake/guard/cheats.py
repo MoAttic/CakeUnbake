@@ -90,6 +90,12 @@ class Hit:
 
 _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<args>\([^)]*\))?(?P<body>.*)", re.S)
 _ASM_WORD = re.compile(r"\b(?:__asm__|__asm|asm)\b")
+# A whole `#define` that is one assembly statement of one string, with no operand and no clobber, read in the
+# stripped text, where the string is blank.
+_HARDWARE_DEFINE = re.compile(
+    r"[ \t]*#[ \t]*define[ \t]+\w+(?:\(\))?[ \t]+(?:__asm__|__asm|asm)(?:[ \t]+(?:volatile|__volatile__))?"
+    r'[ \t]*\([ \t]*"(?P<instruction> *)"[ \t]*\)[ \t]*;?[ \t]*'
+)
 
 
 @dataclass(frozen=True)
@@ -102,8 +108,22 @@ class Macro:
     asm: bool
 
 
-def macros(text: str) -> list[Macro]:
-    """Every macro a file defines, in any branch of its conditionals."""
+def _hardware_defines(text: str, hardware: frozenset[str]) -> list[tuple[int, int]]:
+    """The spans of the macros that hold one listed hardware instruction and nothing else."""
+    out = []
+    for directive in DIRECTIVE.finditer(strip(text)):
+        found = _HARDWARE_DEFINE.fullmatch(directive.group(0))
+        if found:
+            start, end = (directive.start() + i for i in found.span("instruction"))
+            if text[start:end] in hardware:
+                out.append(directive.span())
+    return out
+
+
+def macros(text: str, hardware: frozenset[str] = frozenset()) -> list[Macro]:
+    """Every macro a file defines, in any branch of its conditionals. A macro of one `hardware` instruction is
+    not counted as assembly."""
+    allowed = {start for start, _ in _hardware_defines(text, hardware)}
     out = []
     for directive in DIRECTIVE.finditer(strip(text)):
         found = _DEFINE.fullmatch(directive.group(0))
@@ -114,17 +134,17 @@ def macros(text: str) -> list[Macro]:
                     found.group("name"),
                     found.group("args") is not None,
                     frozenset(re.findall(r"\w+", body)),
-                    _ASM_WORD.search(body) is not None,
+                    directive.start() not in allowed and _ASM_WORD.search(body) is not None,
                 )
             )
     return out
 
 
-def macro_asm_hits(text: str, included: Sequence[Macro] = ()) -> list[Hit]:
+def macro_asm_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] = frozenset()) -> list[Hit]:
     """`cheat.inline-asm`: each use of a macro that expands to assembly, by itself or through another macro.
 
     `included` is the macros of the headers the file includes. An INCLUDE_ASM stand in is counted by its own rule."""
-    known = [m for m in (*included, *macros(text)) if not INCLUDE_ASM.fullmatch(f"{m.name}(")]
+    known = [m for m in (*included, *macros(text, hardware)) if not INCLUDE_ASM.fullmatch(f"{m.name}(")]
     wrapped = {m.name for m in known if m.asm}
     while more := {m.name for m in known if m.name not in wrapped and not wrapped.isdisjoint(m.words)}:
         wrapped |= more
@@ -139,11 +159,15 @@ def macro_asm_hits(text: str, included: Sequence[Macro] = ()) -> list[Hit]:
     ]
 
 
-def c_hits(text: str, included: Sequence[Macro] = ()) -> list[Hit]:
+def c_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] = frozenset()) -> list[Hit]:
     """Every cheat in a C or C++ file. FAKEMATCH and NON_MATCHING are read in comments too, and assembly is read
-    through the macros of the file and of the headers it includes."""
+    through the macros of the file and of the headers it includes. A macro that holds one `hardware` instruction,
+    which no compiler emits from C, is no cheat where it is defined or used."""
     code = strip(text)
-    hits = macro_asm_hits(text, included)
+    hits = macro_asm_hits(text, included, hardware)
+    asm_code = code
+    for start, end in _hardware_defines(text, hardware):
+        asm_code = asm_code[:start] + " " * (end - start) + asm_code[end:]
     spans: list[tuple[int, int]] = []
     for rule, pattern in CHEAT_PATTERNS:
         for match in pattern.finditer(code):
@@ -153,7 +177,7 @@ def c_hits(text: str, included: Sequence[Macro] = ()) -> list[Hit]:
             spans.append((match.start(), match.end()))
             hits.append(Hit(rule, line_of(code, match.start()), _line(text, match.start())))
     for rule, pattern, source in (
-        ("cheat.inline-asm", INLINE_ASM, code),
+        ("cheat.inline-asm", INLINE_ASM, asm_code),
         ("cheat.fakematch", FAKEMATCH, text),
         ("cheat.non-matching", NON_MATCHING, text),
     ):
@@ -441,6 +465,7 @@ class TaintCache:
     change. `readers` is what the whole tree reads: without it no field is called unread."""
 
     readers: Readers | None = None
+    hardware: frozenset[str] = frozenset()
 
     includes: dict[tuple[Path, Path, tuple[Path, ...]], tuple[Path, ...]] = field(default_factory=dict)
     headers: dict[tuple[Path, tuple[Path, ...]], HeaderFacts] = field(default_factory=dict)
@@ -492,7 +517,8 @@ def _header_facts(header: Path, roots: Sequence[Path], cache: TaintCache | None)
     library = any(in_library(header.relative_to(r).as_posix()) for r in roots if header.is_relative_to(r))
     readers = cache.readers if cache is not None else None
     text = header.read_text(encoding="utf-8", errors="replace")
-    out = HeaderFacts(_tainted_structs(text, library, readers), tuple(macros(text)))
+    hardware = cache.hardware if cache is not None else frozenset()
+    out = HeaderFacts(_tainted_structs(text, library, readers), tuple(macros(text, hardware)))
     if cache is not None:
         cache.headers[key] = out
     return out
@@ -546,7 +572,7 @@ def clean_taints(
     out = _assign(
         text,
         [
-            *c_hits(text, [m for f in facts for m in f.macros]),
+            *c_hits(text, [m for f in facts for m in f.macros], cache.hardware if cache else frozenset()),
             *machine_hits(text),
             *temp_hits(text),
             *pad_access_hits(text),
