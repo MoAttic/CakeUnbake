@@ -2,17 +2,19 @@
 
 CakeUnbake enforces seven vertical phases (0 through 6) from binary extraction to a pure native engine. A phase closes only after every earlier phase passes.
 
-Documentation is a **continuous track from Phase 0 through every phase** under `docs/` (plain Markdown plus D2 diagrams mirrored one way to GitHub Wiki). Shim removal leans on that recorded quirk and subsystem documentation.
+These are the only phase numbers. MoTech and every port use them. Documentation under `docs/` grows in every phase.
 
 ## Clean Code Milestones
 
-Every port reaches all of these before Phase 3 shim removal. Phases 0 through 3 record the evidence (where each generator, timer, projection matrix, and level loader lives), and Phases 3 through 6 land the code.
+A port reaches these in order after First light. All but the last close before Phase 3 shim removal, and none waits for Port Gate 2. MoTech owns the [timing and mouse look rules](https://github.com/MoAttic/MoTech/blob/main/docs/ParityAndPhases.md#display-timing-and-mouse-look).
 
-- **Seedable random seam:** One deterministic, seedable module owns every draw of the game random generator, so automated tests pin a seed and replay a problem spot exactly.
-- **One timing module:** One CakeUnbake module owns frame rate caps, pacing, sleeps, menu periods, and decoupled frame rate unlock for menus and gameplay, with a fake clock for tests.
-- **Interpolation and Hor plus widescreen unlock:** Presentation interpolates camera and transform poses between fixed simulation ticks so display rate runs free of tick rate, while projection widens horizontally with output aspect (Hor plus) and custom FOV without stretching 4:3, keeping vertical view fixed and HUD/menus in a 4:3 safe area.
-- **Stabilized FPS:** A rational tick clock, smooth audio pacing, and pose interpolation, with checked in frame time floors that fail on any hitch.
-- **Stable first light (active priority in every port):** Comes strictly after Hor plus widescreen unlock and stabilized FPS. The checked in floors prove hitch free startup and steady gameplay.
+- **Seedable random seam:** One seedable module owns every draw of the game random generator, so a test replays a problem spot exactly.
+- **One timing module:** One module owns frame rate caps, pacing, sleeps and menu periods, with a fake clock for tests.
+- **Display timing off:** No VI or VBlank interrupt drives a tick, a picture or an audio refill. Code that still waits for one gets it from the tick clock.
+- **Native mouse look:** Mouse counts turn the view through `motech_look` and never through an emulated stick.
+- **Interpolation and Hor plus widescreen unlock:** The picture blends poses between fixed ticks, so display rate runs free. Projection widens with the output aspect and keeps the vertical view. HUD and menus stay in a 4:3 safe area.
+- **Stabilized FPS:** Smooth audio pacing, and checked in frame time floors that fail on any hitch.
+- **Stable first light (active priority in every port):** Closes only when every milestone above holds and the floors prove hitch free startup and play. Display interrupt timing or a stick emulated mouse keeps it open, because both cause jitter.
 - **In game console and deterministic dynamic loader (near 75% decomp):** Add a Source style in game console mode paired with a deterministic dynamic level and mode loader tied into standardized demo replay code, designed cleanly for eventual in game console plugin support.
 
 ## Phase 0: Dig and Evidence
@@ -61,18 +63,18 @@ Every port reaches all of these before Phase 3 shim removal. Phases 0 through 3 
 - Starts at Port Gate 2. Delete the console graphics shims through a native renderer, native UI, editable asset packs and restartable scene decoders.
 - Exit gate: zero graphics shim symbols and matching golden frames.
 
-## Phase 4: OS, Tick and Audio Off Display Interrupts
+## Phase 4: Guest OS and Audio Microcode
 
-- Move the OS, scheduler, simulation tick and audio off display interrupt timing onto a deterministic native loop and mixer.
+- Exit gate: zero guest scheduler, guest thread, audio microcode and display interrupt symbols. A replay yields identical state at any display rate.
 
-## Phase 5: Assets, Storage and Input Off the Bus
+## Phase 5: Assets, Storage and Controllers Off the Bus
 
-- Move assets, storage and input off the console bus and controller shims. Authentic console saves stay readable and writable.
+- Exit gate: zero bus, DMA and controller packet symbols, and authentic console saves still round trip.
 
 ## Phase 6: Pure Native Engine
 
-- Delete `shim/` completely. Only the permanent invariants (console save interoperability, installer kit, replay harnesses) remain.
+- Exit gate: `shim/` is gone. Only the permanent invariants (console save interoperability, installer kit, replay harnesses) remain.
 
-**Capture rule (every phase):** Keep screenshot and video capture machinery out of game code and port binaries. Visual capture runs externally from the host Wayland testbench, with zero X11 and zero in game capture code.
+**Capture rule (every phase):** Game code and port binaries hold no screenshot or video capture code. Capture runs from the host Wayland testbench.
 
-See [Phase 4 Shim Removal](Phase4ShimRemoval) for the full contract of Phases 3 through 6, [Native UI and GFX](NativeUiGfx) for the drawing, parity and RNG rules and [Phase Shim Removal Diagram](diagrams/phase4-waves.d2) for the roadmap.
+See [Shim Removal](Phase4ShimRemoval) for the gates of Phases 3 through 6, [Native UI and GFX](NativeUiGfx) for the drawing and parity gates and [Shim Removal Diagram](diagrams/phase4-waves.d2) for the order.

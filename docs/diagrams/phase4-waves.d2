@@ -1,38 +1,53 @@
 direction: down
 
-prewave: "Pre-Wave: 1.0 Stability & Ledger Baseline\nPort Gate 2 cleared, 1.0 ships on exact C over shim\nMitigate N64 CC stutter via startup prewarm / uber-shader\nTrack all open shim symbols in monotonic deprecation ledger" {
+first: "First Light\nPort Gate 1 cleared, the port boots over hardware shims" {
   shape: rectangle
 }
 
-waveA: "Wave A: UI & Host Input (Lowest Risk)\nMove menus, prompts, bindings into code/ui & code/client\nRetire SI/PIF/IOP controller polling wrappers\nKEEP native console save/memcard format interoperable" {
+timing: "Display Timing Off\nVI and VBlank drive no tick, picture or audio refill\nThe tick clock raises the event for code that still waits" {
   shape: rectangle
 }
 
-waveB: "Wave B: Graphics & Display Lists (Highest FPS Payoff)\nCut over pass by pass: HUD/menus -> particles -> world/actors\nReplace Fast3D / GS streams with fixed-material code/renderer\nPermanently eliminates N64 CC shader compile stutter" {
+mouse: "Native Mouse Look\nMouse counts turn the view through motech_look\nNo emulated stick" {
   shape: rectangle
 }
 
-waveC: "Wave C: Audio & RSP/DSP Microcode\nRetire vendored audio ABI & virtual-clock audio FIFOs\nDirect native mixer in code/client (banks + WAV/OGG mods)\nDecouples audio from fake hardware interrupts" {
+stable: "Stable First Light\nHor plus, interpolation and frame time floors hold" {
   shape: rectangle
 }
 
-waveD: "Wave D: Asset DMA, OS Scheduler, Clock & Guest Memory\nLayered pack VFS in code/qcommon (replaces ROM/CD DMA)\nDeterministic native SV_Frame / CL_Frame fixed timestep\nDelete RDRAM/TLB windows, guest threads, signal-fault shims" {
+phase3: "Phase 3: Proof, Then Graphics Shims\nPort Gate 2 cleared, shim ledger open\nHUD and menus, then particles, then world and actors" {
   shape: rectangle
 }
 
-unlocked: "Unlocked Modern Architecture\nClient/Server Rollback Netcode (deterministic snapshots)\nZero-shim WebAssembly browser builds\nSandboxed modding + 4K/8K 120 FPS" {
+phase4: "Phase 4: Guest OS and Audio Microcode\nDelete guest threads, scheduler and vendored audio\nDelete the last display interrupt symbols" {
+  shape: rectangle
+}
+
+phase5: "Phase 5: Assets, Storage and Controllers Off the Bus\nDelete DMA, card controller and controller packets" {
+  shape: rectangle
+}
+
+phase6: "Phase 6: Pure Native Engine\nDelete shim/, guest memory windows and fault handlers" {
+  shape: rectangle
+}
+
+unlocked: "Unlocked\nRollback netcode\nBrowser builds with no shim\nSandboxed modding" {
   shape: hexagon
 }
 
-permanent: "Permanent Preservation Invariants (Never Removed)\nNative console save / memory card format interop\n(N64 Controller Pak, PS2 Memory Card, etc.)\nShared installer/crash kit + regression/TAS harnesses" {
+permanent: "Permanent Invariants (Never Removed)\nConsole save and memory card formats\nInstaller and crash kit\nRegression and replay harnesses" {
   shape: page
 }
 
-prewave -> waveA: "ledger frozen, 1.0 live"
-waveA -> waveB: "native input & UI ready"
-waveB -> waveC: "no display lists in guest RAM"
-waveC -> waveD: "no RSP/DSP buffers or AI clock"
-waveD -> unlocked: "zero hardware shim remaining"
+first -> timing
+timing -> mouse
+mouse -> stable
+stable -> phase3: "jitter gone before any shim is deleted"
+phase3 -> phase4: "zero graphics shim symbols"
+phase4 -> phase5: "zero guest OS and microcode symbols"
+phase5 -> phase6: "zero bus symbols"
+phase6 -> unlocked: "ledger empty"
 
-permanent -> waveA: "preserve save format"
-permanent -> waveD: "preserve save format & tests"
+permanent -> phase5: "keep the save formats"
+permanent -> phase6: "keep the harnesses"

@@ -18,17 +18,17 @@ Every game runs across two repositories that overlap naturally: the **Decomp** r
 
 - [Getting Started](GettingStarted): Install the core with its plugins, then run `cakeunbake check` and `cakeunbake install-hooks`.
 - [Plugins](Plugins): The console and language plugin contract, the standalone package layout and the `[project]` keys.
-- [Phases](Phases): All seven vertical phases (Phase 0 Dig through Phase 6 Pure Native Engine), hard Port Gates, 100% blob mapping in Phase 0, program data units beside code units in Phase 1, and the touched function ratchet.
-- [Phase 4 Shim Removal](Phase4ShimRemoval): The console agnostic contract for Phases 3 through 6: graphics shims, then OS tick and audio, then assets storage and input, then deleting `shim/`, with console saves kept.
+- [Phases](Phases): The one phase numbering, 0 through 6, with both Port Gates and the milestones up to Stable first light.
+- [Shim Removal](Phase4ShimRemoval): Display timing and the stick mouse leave first. Then the gates of Phases 3 through 6 delete `shim/` and keep console saves.
 - [Guardrails](Guardrails): Exact versus fuzzy grading with clean code rules folded in: a byte exact function with dirty source counts fuzzy, and which rules take a budget.
 - [Handoff](Handoff): The three layer guardrail stack, what `cakeunbake check` runs, and the workflow for a contributor who takes over a decomp.
 - [Meta](Meta): The one home of every documentation rule: folder, file names, generated pages, the Findings folder, the Home overview SVG link, wording limits, and the `wiki.no-meta-leak` gate.
 - [Code Sourced Handbook](CodeSourcedHandbook): The inline `@behavior`, `@invariant`, `@bug`, `@hazard` and `@blob` docblock tags, the binary anatomy they generate (Header, Blobs, Artifacts, the mirrored Source tree and Findings), and the hard `cakeunbake check` gate.
 - [Organic Headers](OrganicHeaders): The four zero rejiggle invariants that grow clean 1 to 1 headers and canonical structs without cascading edits across matched files.
-- [Native UI and GFX](NativeUiGfx): Phase 3 and 4 rule that drawing quirks need not be preserved, tests give refactor confidence, and menus and graphics are drawn with the clean CakeUnbake drawing pattern.
+- [Native UI and GFX](NativeUiGfx): The Phase 3 gates for menus, graphics, parity evidence and seeded replays, with links to the engine rules of MoTech.
 - [Standalone Decomp](StandaloneDecomp): A decomp repository builds with only its compiler toolchain and has zero hard dependency on CakeUnbake, which only produces it, checks it and generates specs.
 - [README Generator](ReadmeGenerator): The golden decomp README format, its optional restoration block and its `[report]` keys.
 - [N64 Build Passes](N64Build): The `cakeunbake n64` subcommands, the linked ELF and link map report keys, the image name key and `blobs-decoded`.
 - [Javadoc Style](JavadocStyle): Rule `style.javadoc` for the CakeUnbake C docblock standard with `@param`, `@return` and `@note`, its budget, the strict touched function ratchet, and `cakeunbake spec` wiki page generation.
-- [Vertical Phases Diagram](diagrams/phases.d2): Clean D2 source showing Phases 0 through 4 and both Port Gates.
-- [Phase 4 Waves Diagram](diagrams/phase4-waves.d2): Clean D2 source showing Pre-Wave through Wave D shim removal and permanent preservation invariants.
+- [Vertical Phases Diagram](diagrams/phases.d2): D2 source showing Phases 0 through 6 and both Port Gates.
+- [Shim Removal Diagram](diagrams/phase4-waves.d2): D2 source showing First light, Stable first light, Phases 3 through 6 and the permanent invariants.

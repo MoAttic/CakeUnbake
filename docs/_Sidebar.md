@@ -2,7 +2,7 @@
 - [Getting Started](GettingStarted)
 - [Plugins](Plugins)
 - [Vertical Phases](Phases)
-- [Phase 4 Shim Removal](Phase4ShimRemoval)
+- [Shim Removal](Phase4ShimRemoval)
 - [Guardrails](Guardrails)
 - [Handoff](Handoff)
 - [Meta](Meta)
