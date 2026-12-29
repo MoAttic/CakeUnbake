@@ -148,6 +148,10 @@ files = ["guard/phase.py", "guard/readme.py", "guard/umbrella.py"]
 uses = ["base", "lint", "model", "pages", "phase1", "pipeline", "plugin", "program", "recipe", "source"]
 
 [[module]]
+name = "parity"
+files = ["parity/*.py"]
+
+[[module]]
 name = "cli"
 files = ["cli.py", "__main__.py"]
-uses = ["base", "dig", "gates", "lint", "pages", "phase1", "pipeline", "plugin", "recipe"]
+uses = ["base", "dig", "gates", "lint", "pages", "parity", "phase1", "pipeline", "plugin", "recipe"]

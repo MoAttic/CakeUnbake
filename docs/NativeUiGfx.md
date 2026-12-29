@@ -35,6 +35,8 @@ Engine rules: [UI](https://github.com/MoAttic/MoTech/blob/main/docs/UI.md) and [
 
 Engine rules: [Side by side evidence](https://github.com/MoAttic/MoTech/blob/main/docs/ParityAndPhases.md#side-by-side-evidence) and [Parity Capture](https://github.com/MoAttic/MoTech/blob/main/docs/ParityCapture.md). Gate: every menu combination and every quick gameplay demo clip has a pair, baseline on the left and native on the right. Each visible difference is fixed or is a listed enhancement.
 
+The pairs are for the eye. [Port Parity](PortParity) checks the decoded textures and the measured behavior by number.
+
 ## 7. Deterministic RNG seeding
 
 Engine rule: [Deterministic seeding](https://github.com/MoAttic/MoTech/blob/main/docs/ParityAndPhases.md#deterministic-seeding). The seam lands before Stable first light. Gates:

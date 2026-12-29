@@ -97,7 +97,7 @@ clean.file-lines src/cakeunbake/phase1/report.py 418
 clean.file-lines tests/test_bulletproof.py 3
 clean.file-lines tests/test_guard.py 537
 clean.file-lines tests/test_spec.py 177
-clean.function-lines src/cakeunbake/cli.py 44
+clean.function-lines src/cakeunbake/cli.py 27
 clean.function-lines src/cakeunbake/dig/mdebug.py 37
 clean.function-lines src/cakeunbake/dig/run.py 2
 clean.function-lines src/cakeunbake/dig/stabs.py 4
@@ -109,7 +109,7 @@ clean.function-lines src/cakeunbake/phase1/link.py 19
 clean.function-lines src/cakeunbake/phase1/linked.py 42
 clean.function-lines src/cakeunbake/phase1/report.py 171
 clean.function-lines src/cakeunbake/project.py 34
-clean.function-statements src/cakeunbake/cli.py 36
+clean.function-statements src/cakeunbake/cli.py 19
 clean.function-statements src/cakeunbake/dig/mdebug.py 23
 clean.function-statements src/cakeunbake/dig/proposal.py 8
 clean.function-statements src/cakeunbake/dig/stabs.py 5
@@ -179,7 +179,7 @@ clean.repeated-literal plugins/consoles/n64/src/cakeunbake_n64/rom.py 1
 clean.repeated-literal plugins/consoles/n64/src/cakeunbake_n64/sweep.py 7
 clean.repeated-literal plugins/consoles/ps2/src/cakeunbake_ps2/__init__.py 1
 clean.repeated-literal src/cakeunbake/binary/iso9660.py 1
-clean.repeated-literal src/cakeunbake/cli.py 19
+clean.repeated-literal src/cakeunbake/cli.py 18
 clean.repeated-literal src/cakeunbake/dig/mdebug.py 1
 clean.repeated-literal src/cakeunbake/dig/proposal.py 11
 clean.repeated-literal src/cakeunbake/dig/run.py 2

@@ -22,6 +22,10 @@ from cakeunbake.guard.phase import blockers, gate_lines, phases, structure_findi
 from cakeunbake.guard.ratchet import ratchet
 from cakeunbake.guard.spec import DOCS, check_pages, overview_of, project_sources, standalone_sources, write_pages
 from cakeunbake.host import HostError
+from cakeunbake.parity import contract as parity
+from cakeunbake.parity import report as parity_report
+from cakeunbake.parity.compare import judge
+from cakeunbake.parity.contract import ParityError, Role
 from cakeunbake.phase1.coverage import blob_coverage, derive_blobs, read_blobs, roundtrip, write_blobs
 from cakeunbake.phase1.decoded import write_decoded
 from cakeunbake.phase1.history import extract_history, format_json, format_markdown
@@ -33,6 +37,7 @@ from cakeunbake.recipe.run import apply_all, renameproof, status_lines
 from cakeunbake.recipe.steps import DEFAULT_RECIPE, RecipeError, Step, append
 
 Handler = Callable[[argparse.Namespace], int]
+OUT = "--out"
 
 
 def _project(args: argparse.Namespace) -> Project:
@@ -219,6 +224,21 @@ def cmd_blobs_decoded(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_parity(args: argparse.Namespace) -> int:
+    """Phase 4: hold a port to the decomp and to the original program in an emulator."""
+    if not args.case:
+        _say([f"{case.name}: {case.title}" for case in parity.registry().values()])
+        return 0
+    if not args.out:
+        raise ParityError("a parity run needs --out, an empty folder for its report")
+    case = parity.load(args.case)
+    inputs = parity.named_inputs(case, args.input)
+    verdict = judge(case, {role: case.testify(role, inputs) for role in Role})
+    parity_report.write(verdict, Path(args.out))
+    _say(parity_report.lines(verdict))
+    return 0 if verdict.match else 1
+
+
 def cmd_phase(args: argparse.Namespace) -> int:
     project = _project(args)
     recipes = sorted((project.root / "recipes").glob("*.toml")) if (project.root / "recipes").is_dir() else []
@@ -236,40 +256,7 @@ def cmd_phase(args: argparse.Namespace) -> int:
     return 0
 
 
-def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="cakeunbake", description=__doc__)
-    top.add_argument("--version", action="version", version=__version__)
-    top.add_argument("--project", help="the tree that holds cakeunbake.toml (default: this folder or one above)")
-    sub = top.add_subparsers(dest="command", required=True)
-
-    sub.add_parser(
-        "plugins", help="print the Console x Language matrix of the console and language plugins"
-    ).set_defaults(run=cmd_plugins)
-
-    d = sub.add_parser("dig", help="phase 0: read every debug hint into table one and table two")
-    d.add_argument("--version", dest="version", help="one version of the project")
-    d.add_argument("--dump", help="dig a lone dump outside a project")
-    d.add_argument("--console", help="the console of a lone dump")
-    d.add_argument("--program", help="the program to read inside a disc")
-    d.add_argument("--out", help="the folder a lone dig writes")
-    d.set_defaults(run=cmd_dig)
-
-    p = sub.add_parser("proposal", help="phase 0: propose the source coding scheme from a dig")
-    p.add_argument("dig", nargs="?", help="a dig folder outside a project")
-    p.add_argument("--console", help="the console of that dig")
-    p.add_argument("--out", help="where proposal.txt and scheme.toml go")
-    p.add_argument("--version", dest="version")
-    p.set_defaults(run=cmd_proposal)
-
-    for step, text in (
-        ("verify", "phase 1: check every image against its hash of record"),
-        ("report", "phase 1: write progress.json, the maps, the overviews and the README block"),
-    ):
-        s = sub.add_parser(step, help=text)
-        if step != "report":
-            s.add_argument("--version", dest="version")
-        s.set_defaults(run=_phase1(step), version=None)
-
+def _add_recipe(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     r = sub.add_parser("recipe", help="phase 2: names, moves, module bounds, structs and types")
     r.add_argument("--recipe", help="the recipe file (default recipes/main.toml)")
     rs = r.add_subparsers(dest="action", required=True)
@@ -289,6 +276,52 @@ def parser() -> argparse.ArgumentParser:
     st.add_argument("name")
     st.add_argument("--field", action="append", default=[], help="one member declaration, such as 's32 health;'")
     r.set_defaults(run=cmd_recipe)
+
+
+def _add_parity(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    pc = sub.add_parser("parity", help="phase 4: check a port against the decomp and the emulated original")
+    pc.add_argument("case", nargs="?", help="an installed case, or nothing to list them")
+    pc.add_argument("--input", action="append", default=[], metavar="NAME=PATH", help="one input of the case")
+    pc.add_argument(OUT, metavar="DIR", help="the empty folder for the report")
+    pc.set_defaults(run=cmd_parity)
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(prog="cakeunbake", description=__doc__)
+    top.add_argument("--version", action="version", version=__version__)
+    top.add_argument("--project", help="the tree that holds cakeunbake.toml (default: this folder or one above)")
+    sub = top.add_subparsers(dest="command", required=True)
+
+    sub.add_parser(
+        "plugins", help="print the Console x Language matrix of the console and language plugins"
+    ).set_defaults(run=cmd_plugins)
+
+    d = sub.add_parser("dig", help="phase 0: read every debug hint into table one and table two")
+    d.add_argument("--version", dest="version", help="one version of the project")
+    d.add_argument("--dump", help="dig a lone dump outside a project")
+    d.add_argument("--console", help="the console of a lone dump")
+    d.add_argument("--program", help="the program to read inside a disc")
+    d.add_argument(OUT, help="the folder a lone dig writes")
+    d.set_defaults(run=cmd_dig)
+
+    p = sub.add_parser("proposal", help="phase 0: propose the source coding scheme from a dig")
+    p.add_argument("dig", nargs="?", help="a dig folder outside a project")
+    p.add_argument("--console", help="the console of that dig")
+    p.add_argument(OUT, help="where proposal.txt and scheme.toml go")
+    p.add_argument("--version", dest="version")
+    p.set_defaults(run=cmd_proposal)
+
+    for step, text in (
+        ("verify", "phase 1: check every image against its hash of record"),
+        ("report", "phase 1: write progress.json, the maps, the overviews and the README block"),
+    ):
+        s = sub.add_parser(step, help=text)
+        if step != "report":
+            s.add_argument("--version", dest="version")
+        s.set_defaults(run=_phase1(step), version=None)
+
+    _add_recipe(sub)
+    _add_parity(sub)
 
     lnt = sub.add_parser("lint", help="phase 2: the source recreation guardrails")
     lnt.add_argument("paths", nargs="*", help="files, or folders to read recursively")
@@ -310,7 +343,7 @@ def parser() -> argparse.ArgumentParser:
     ih.set_defaults(run=cmd_install_hooks)
 
     sc = sub.add_parser("spec", help="the binary anatomy handbook: Header, Blobs, the Data and Functions trees")
-    sc.add_argument("--out", metavar="DIR", help="the folder to write, docs under the project by default")
+    sc.add_argument(OUT, metavar="DIR", help="the folder to write, docs under the project by default")
     sc.add_argument("--check", action="store_true", help="write nothing and fail when a generated file is stale")
     sc.add_argument("--source", metavar="DIR", help="one code folder, else every include and src folder")
     sc.set_defaults(run=cmd_spec)
@@ -347,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(argv)
         code: int = args.run(args)
         return code
-    except (ProjectError, PluginError, RecipeError, HostError, FileNotFoundError) as error:
+    except (ProjectError, PluginError, RecipeError, HostError, ParityError, FileNotFoundError) as error:
         print(f"cakeunbake: {error}", file=sys.stderr)
         return 1
 

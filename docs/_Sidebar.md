@@ -2,6 +2,7 @@
 - [Getting Started](GettingStarted)
 - [Plugins](Plugins)
 - [Vertical Phases](Phases)
+- [Port Parity](PortParity)
 - [Shim Removal](Phase4ShimRemoval)
 - [Guardrails](Guardrails)
 - [Handoff](Handoff)
