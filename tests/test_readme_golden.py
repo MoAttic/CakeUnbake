@@ -46,6 +46,7 @@ def cart(row: tuple[Any, ...]) -> dict[str, Any]:
         "data": {**done, "exact": data, "total": data, "packed": {"exact": 0, "total": 0}},
         "functions": {**done, "exact": funcs, "total": funcs},
         "blobs": {"decoded": blobs, "estimate": 0, "total": blobs},
+        "container": {"total": rom - code - data - blobs},
         "cartridge_id": cart_id,
         "region": region,
         "description": description,

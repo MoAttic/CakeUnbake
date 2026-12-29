@@ -142,8 +142,8 @@ def cmd_check(args: argparse.Namespace) -> int:
 def cmd_history(args: argparse.Namespace) -> int:
     """Print signed progress percentage and denominator deltas from git history of progress.json."""
     root = Path(args.project).resolve() if args.project else Path.cwd()
-    entries = extract_history(root)
-    print(format_json(entries) if args.json else format_markdown(entries))
+    history = extract_history(root)
+    print(format_json(history) if args.json else format_markdown(history))
     return 0
 
 

@@ -9,8 +9,11 @@ byte exact dirty function reads about 100 percent fuzzy. Code bytes follow their
 Data bytes count exact only where a placed object's data section equals the original.
 
 progress.json is schema 2: one cart per version with the `code`, `data` and `functions` it holds (`matched` is
-exact and fuzzy together), the `blobs` no code, data or compressed block covers, and the parsed `header` block the
-plugin reads. `code.packed` and `data.packed` are the parts of the code and data held only compressed in the image:
+exact and fuzzy together), the `blobs` and the `container` bytes, and the parsed `header` block the plugin reads.
+Every image byte is one of code, data, blobs or container. `container.total` counts the header bytes and the bytes
+outside code, data, compressed and decoded blocks that the plugin names executable format or linker bytes. `blobs`
+are the rest. The README `all` and version rows are the weighted score of `phase1/weighted.py`.
+`code.packed` and `data.packed` are the parts of the code and data held only compressed in the image:
 they count as code and data, but their bytes are not bytes of the ROM, so sums over the ROM leave them out.
 `packed_rom` is the ROM bytes of the compressed blocks, each credited exact and fuzzy in the proportion of its unpacked
 bytes. `blobs.decoded` counts bytes an encoder writes again exactly, and `blobs.estimate` the bytes only a decoder or
@@ -43,6 +46,7 @@ from cakeunbake.guard.source import definitions, strip
 from cakeunbake.phase1.grade import grade
 from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
+from cakeunbake.phase1.weighted import Score, overall, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
@@ -72,6 +76,16 @@ def row(label: str, width: int, exact: int, reach: int, total: int, unit: str = 
     suffix = f" (~{fuzzy:.2f}%)" if fuzzy != percent else ""
     tail = f" {unit}" if unit else ""
     return f"{label.ljust(width)} [{bar(exact, reach, total)}]  {percent:5.2f}%{suffix}  {exact:,} of {total:,}{tail}"
+
+
+def score_row(label: str, width: int, score: Score) -> str:
+    """A weighted row: the strict share, then the byte matched reach where it is further."""
+    exact, reach = score.exact, score.reach
+    total = exact.denominator * reach.denominator
+    done, far = exact.numerator * reach.denominator, reach.numerator * exact.denominator
+    percent, fuzzy = _floor_pct(done, total), _floor_pct(far, total)
+    suffix = f" (~{fuzzy:.2f}%)" if fuzzy != percent else ""
+    return f"{label.ljust(width)} [{bar(done, far, total)}]  {percent:5.2f}%{suffix}"
 
 
 @dataclass(frozen=True)
@@ -333,19 +347,22 @@ def measure(
     data_total = rom_data_total + packed_data_total
     data_done = sum(b - a for a, b in data_exact)
     packed_rom = _packed_rom(program, packed_rom_spans, unit_functions, data_exact)
-    covered = sum(b - a for a, b in merge([*code_spans, *data_spans, *packed_rom_spans]))
-    blobs_total = max(0, len(program.data) - head - covered)
+    taken = merge([*code_spans, *data_spans, *packed_rom_spans])
     decoded_file = build_dir / "blobs-decoded.json"
     if project.blobs_declared and not decoded_file.is_file():
         raise ProjectError(
             f"{decoded_file} is not there: this project declares blob decoding, run its blob decoders "
             "(make blobs-decoded) before cakeunbake report"
         )
-    decoded = read_decoded(decoded_file, head, len(program.data), merge([*code_spans, *data_spans, *packed_rom_spans]))
+    decoded = read_decoded(decoded_file, head, len(program.data), taken)
+    claimed = merge([*taken, *((e[1], e[1] + e[2]) for e in [*decoded.exact, *decoded.estimate])])
+    unclaimed = _subtract([(head, len(program.data))], claimed)
+    fill = plugin.container_spans(program, unclaimed)
+    fill_total = sum(b - a for a, b in fill)
+    container_total = head + fill_total
     blobs_done = sum(int(e[2]) for e in decoded.exact)
     blobs_estimate = sum(int(e[2]) for e in decoded.estimate)
-    if blobs_done + blobs_estimate > blobs_total:
-        raise ProjectError(f"{decoded_file} decodes {blobs_done + blobs_estimate} of {blobs_total} blob bytes")
+    blobs_total = sum(b - a for a, b in unclaimed) - fill_total + blobs_done + blobs_estimate
     function_bytes = sum(int(r["size"]) for r in rows)
     if function_bytes > code_total:
         raise ProjectError(f"version {version.name}: functions take {function_bytes} of {code_total} code bytes")
@@ -354,8 +371,8 @@ def measure(
         raise ProjectError(f"version {version.name}: {matched} of {code_total} code bytes match")
     if data_done > data_total:
         raise ProjectError(f"version {version.name}: {data_done} of {data_total} data bytes are exact")
-    parts = head + rom_code_total + rom_data_total + packed_rom["total"] + blobs_total
-    if parts > len(program.data):
+    parts = rom_code_total + rom_data_total + packed_rom["total"] + blobs_total + container_total
+    if parts != len(program.data):
         raise ProjectError(f"version {version.name}: the parts take {parts} of {len(program.data)} image bytes")
     exact_spans.extend((int(e[1]), int(e[1]) + int(e[2])) for e in decoded.exact)
     fuzzy_spans.extend((int(e[1]), int(e[1]) + int(e[2])) for e in decoded.estimate)
@@ -386,6 +403,7 @@ def measure(
         "packed_rom": packed_rom,
         "functions": _bucket(count["exact"], count["fuzzy"], len(rows)),
         "blobs": {"decoded": blobs_done, "estimate": blobs_estimate, "total": blobs_total},
+        "container": {"total": container_total},
         "header": header,
         "image": plugin.image_name(version, program),
         "sha256": sha256,
@@ -666,33 +684,10 @@ def readme_block(project: Project, plugin: ConsolePlugin, carts: list[dict[str, 
 def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> str:
     """The README progress block, markers included, of the carts `progress.json` holds."""
 
-    def exact_bytes(e: dict[str, Any]) -> int:
-        platform = int(e.get("header", {}).get("bytes", 0))
-        rom_code = int(e["code"]["exact"]) - int(e["code"]["packed"]["exact"])
-        rom_data = int(e["data"]["exact"]) - int(e["data"]["packed"]["exact"])
-        return platform + rom_code + rom_data + int(e["packed_rom"]["exact"]) + int(e["blobs"]["decoded"])
-
-    def reach_bytes(e: dict[str, Any]) -> int:
-        rom_code = int(e["code"]["fuzzy"]) - int(e["code"]["packed"]["fuzzy"])
-        fuzzy = rom_code + int(e["data"]["fuzzy"]) + int(e["packed_rom"]["fuzzy"])
-        return exact_bytes(e) + fuzzy + int(e["blobs"]["estimate"])
-
-    def total_bytes(e: dict[str, Any]) -> int:
-        return int(e["rom_size"])
-
     labels = ("all", *(str(e["version"]) for e in carts))
     width = max(len(x) for x in labels) + 1
-    top = [
-        row(
-            "all",
-            width,
-            sum(exact_bytes(e) for e in carts),
-            sum(reach_bytes(e) for e in carts),
-            sum(total_bytes(e) for e in carts),
-            "bytes",
-        )
-    ]
-    top += [row(str(e["version"]), width, exact_bytes(e), reach_bytes(e), total_bytes(e), "bytes") for e in carts]
+    top = [score_row("all", width, overall(carts))]
+    top += [score_row(str(e["version"]), width, version_score(e)) for e in carts]
     block = [START, "<pre>" + "<br>".join(f"<code>{t}</code>" for t in top) + "</pre>"]
     if project.map_version and project.map_link:
         image = f'<img src="{art_dir(project)}/overview-{project.map_version}.svg" width="720">'
@@ -718,7 +713,9 @@ def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> st
             row("code", 9, int(code["exact"]), int(code["exact"]) + int(code["fuzzy"]), int(code["total"])),
             row("data", 9, int(data["exact"]), int(data["exact"]) + int(data["fuzzy"]), int(data["total"])),
             row("functions", 9, int(funcs["exact"]), int(funcs["exact"]) + int(funcs["fuzzy"]), int(funcs["total"])),
-            row("blobs", 9, int(blobs["decoded"]), int(blobs["decoded"]) + int(blobs["estimate"]), int(blobs["total"])),
+            row("blobs", 9, int(blobs["decoded"]), int(blobs["decoded"]) + int(blobs["estimate"]), int(blobs["total"]))
+            if int(blobs["total"])
+            else f"{'blobs'.ljust(9)} N/A",
         ]
         block.append("")
         block.append(f"| {head}{desc} SHA256 `{sha256}` |")

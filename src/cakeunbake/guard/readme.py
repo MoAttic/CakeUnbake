@@ -13,13 +13,14 @@ Rules, each with a finding id:
 - readme.sections: the H2 sections are exactly Progress, License and Dependencies, in that order. A Status, Setup,
   Commands or Layout section is an extra section and a finding.
 - readme.progress: `## Progress` holds the progress markers. Inside, one `<pre><code>` block opens with the `all` row,
-  then one row per version. An overview link or image is optional. Then one single column table per version, each in
+  then one row per version,
+  each a weighted percentage. An overview link or image is optional. Then one single column table per version, each in
   the order of its row, with a header cell that holds its SHA256 and a body cell with the `code`, `data`,
-  `functions` and `blobs` rows.
+  `functions` and `blobs` rows. A binary without blobs reads `N/A` in its `blobs` row.
 - readme.license: `## License` links the CC0 1.0 `LICENSE`.
 - readme.dependencies: `## Dependencies` holds the dependency markers and only list items between them.
 - readme.heading: no H3 or deeper heading, so no cheesy subheader.
-- readme.progress-sync: a tree that tracks `progress.json` holds schema 2 carts whose parts fit, and beside
+- readme.progress-sync: a tree that tracks `progress.json` holds schema 2 carts whose parts are the image, and beside
   `cakeunbake.toml` its progress block is the one `cakeunbake report` writes from those carts.
 
 The format rules read the text only. The numbers inside the rows come from `progress.json`.
@@ -50,8 +51,9 @@ PROGRESS_START, PROGRESS_END = "<!-- progress -->", "<!-- /progress -->"
 DEPENDENCIES_START, DEPENDENCIES_END = "<!-- dependencies -->", "<!-- /dependencies -->"
 TITLE = re.compile(r"# (?P<title>\S.*) decompilation")
 INTRO = re.compile(r"A matching decompilation of \*(?P<title>.+)\*(?: for the .+)?\.")
-BAR = r"\[[█▒░]{20}\]  +\d{1,3}\.\d\d%(?: \(~\d{1,3}\.\d\d%\))?  [\d,]+ of [\d,]+"
-ROW = re.compile(r"<code>(?P<label>\S+) +" + BAR + r"(?: bytes)?</code>")
+BAR = r"\[[█▒░]{20}\]  +\d{1,3}\.\d\d%(?: \(~\d{1,3}\.\d\d%\))?"
+TOP_ROW = re.compile(r"<code>(?P<label>\S+) +" + BAR + r"</code>")
+ROW = re.compile(r"<code>(?:(?P<label>\S+) +" + BAR + r"  [\d,]+ of [\d,]+|(?P<na>blobs) +N/A)</code>")
 HEAD = re.compile(r"\| (?P<version>\S+) .* SHA256 `(?P<sha>[0-9a-f]{64})` \|")
 OVERVIEW = re.compile(r'<a href="https?://[^"]+"><img src="[^"]+\.svg" width="720"></a>')
 HEADING = re.compile(r"(#{1,6}) +(.*)")
@@ -146,7 +148,7 @@ def _progress_findings(body: list[str], path: str) -> list[Finding]:
     rows = cells.removeprefix("<pre>").removesuffix("</pre>").split("<br>")
     labels = []
     for cell in rows:
-        match = ROW.fullmatch(cell)
+        match = TOP_ROW.fullmatch(cell)
         if not match:
             out.append(Finding("readme.progress", path, f"a progress row does not match the bar format: `{cell[:60]}`"))
         else:
@@ -175,7 +177,7 @@ def _table_findings(version: str, table: list[str], path: str) -> list[Finding]:
     labels = []
     for cell in cells:
         match = ROW.fullmatch(cell)
-        labels.append(match.group("label") if match else "")
+        labels.append((match.group("label") or match.group("na")) if match else "")
     if tuple(labels) != UNIT_ROWS:
         return [Finding("readme.progress", path, f"the table of `{version}` holds rows code, data, functions, blobs")]
     return []
@@ -197,15 +199,15 @@ def _cart_problems(cart: dict[str, Any]) -> list[str]:
     if blobs["decoded"] + blobs["estimate"] > blobs["total"]:
         out.append("blobs decoded and estimate exceed the total")
     parts = (
-        cart["header"]["bytes"]
-        + code["total"]
+        code["total"]
         - code["packed"]["total"]
         + data["total"]
         - data["packed"]["total"]
         + cart["packed_rom"]["total"]
         + blobs["total"]
+        + cart["container"]["total"]
     )
-    if parts > cart["rom_size"]:
+    if parts != cart["rom_size"]:
         out.append(f"parts take {parts} of {cart['rom_size']} image bytes")
     return out
 

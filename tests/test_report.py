@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from conftest import PLAYER_C, PLAYER_H, Tree, seed_n64_build, seed_n64_map
+from conftest import PLAYER_C, PLAYER_H, Tree, seed_n64_build, seed_n64_map, seed_ps2_build, seed_ps2_map
 from conftest import run as run_n64
 
-from cakeunbake.phase1.report import END, START, art_dir, bar, readme_block, readme_block_from_carts, row
+from cakeunbake.phase1.load import load_program
+from cakeunbake.phase1.report import END, START, art_dir, bar, measure, readme_block, row
+from cakeunbake.phase1.weighted import floor_percent, overall, version_score
 from cakeunbake.project import Project, Version, load
 from cakeunbake_n64 import plugin as n64
+from cakeunbake_ps2 import plugin as ps2
 
 
 def _project(
@@ -42,6 +47,7 @@ def _cart(
     functions: tuple[int, int, int],
     blobs: tuple[int, int],
     sha256: str,
+    container: int = 0,
     cartridge_id: str = "",
     region: str = "",
     description: str = "",
@@ -74,6 +80,7 @@ def _cart(
             "total": functions[2],
         },
         "blobs": {"decoded": blobs[0], "estimate": 0, "total": blobs[1]},
+        "container": {"total": container},
         "header": {"game_id": game_id, "country": country, "bytes": 0},
         "sha256": sha256,
         "cartridge_id": cartridge_id,
@@ -135,13 +142,13 @@ def test_readme_block_canonical_zero_pipe_table_layout(tmp_path: Path) -> None:
 
     assert lines[0] == START
     assert lines[-1] == END
-    assert "bytes exact" not in text
+    assert "bytes" not in text
     assert ".." not in text
 
     # Top <pre> block has all + each version padded to max_len + 1 (7) + space before [
     assert lines[1].startswith("<pre><code>all     [")
-    assert " bytes</code><br><code>us-2.0  [" in lines[1]
-    assert " bytes</code><br><code>eu      [" in lines[1]
+    assert "%)</code><br><code>us-2.0  [" in lines[1]
+    assert "%)</code><br><code>eu      [" in lines[1]
 
     # Overview SVG immediately after top <pre>, separated by one blank line, linked with anchor
     assert lines[2] == ""
@@ -240,16 +247,62 @@ def test_bar_uses_whole_numbers_only() -> None:
     assert bar(200, 300, 100) == "█" * 20
 
 
-def test_the_block_counts_compressed_blocks_as_rom_bytes(tmp_path: Path) -> None:
-    cart = _cart(
-        "us", rom_size=1000, code=(300, 100, 600), data=(0, 0, 0), functions=(1, 1, 2), blobs=(0, 0), sha256="a" * 64
-    )
-    cart["code"]["packed"] = {"exact": 100, "fuzzy": 100, "total": 200}
-    cart["packed_rom"] = {"exact": 50, "fuzzy": 50, "total": 100}
-    project = _project(tmp_path, ["us"])
-    text = readme_block_from_carts(project, [cart])
-    assert text == readme_block(project, n64, [cart])
-    assert "25.00% (~30.00%)  250 of 1,000 bytes" in text
+def test_the_weights_of_a_binary_with_blobs_and_without() -> None:
+    half = {"rom_size": 1000, "functions": (1, 0, 2), "sha256": "a" * 64}
+    assets = _cart("n64", code=(50, 25, 100), data=(100, 0, 100), blobs=(0, 100), **half)
+    score = version_score(assets)
+    assert (score.exact, score.reach) == (Fraction(52, 100), Fraction(72, 100))
+    pure = _cart("ps2", code=(50, 25, 100), data=(100, 0, 100), blobs=(0, 0), **half)
+    score = version_score(pure)
+    assert (score.exact, score.reach) == (Fraction(52, 92), Fraction(72, 92))
+    both = overall([assets, pure])
+    assert both.exact == (Fraction(52, 100) + Fraction(52, 92)) / 2
+    assert floor_percent(Fraction(80, 92)) == 86.95
+    assert floor_percent(Fraction(12, 92)) == 13.04
+
+
+def test_the_container_weighs_nothing(tmp_path: Path) -> None:
+    cart = _cart("us", rom_size=10, code=(1, 0, 2), data=(1, 0, 1), functions=(1, 0, 2), blobs=(0, 0), sha256="a" * 64)
+    heavy = {**cart, "rom_size": 10**9, "container": {"total": 10**9}}
+    assert version_score(heavy) == version_score(cart)
+    text = readme_block(_project(tmp_path, ["us"]), n64, [heavy])
+    assert "56.52%</code><br>" in text
+    assert "<code>blobs     N/A</code>" in text
+
+
+def test_the_n64_report_keeps_dead_code_in_code_and_fill_in_the_container(n64_tree: Tree) -> None:
+    assert run_n64(n64_tree, "dig") == 0
+    seed_n64_map(n64_tree)
+    seed_n64_build(n64_tree)
+    project = load(n64_tree.root)
+    version = project.versions[0]
+    program = load_program(n64, version)
+    end = len(program.data)
+    # Past the segments: fill up to a decoded asset, unclaimed asset bytes, then the trailing fill.
+    tail = b"\xff" * 16 + b"\x11" * 16 + b"\x22" * 8 + b"\x00" * 24
+    program = dataclasses.replace(program, data=program.data + tail)
+    asset = {"start": end + 16, "end": end + 32, "name": "a", "kind": "asset", "exact": True}
+    (project.build / "us" / "blobs-decoded.json").write_text(json.dumps([asset]))
+    cart = measure(project, n64, version, program).cart
+    assert cart["container"] == {"total": 0x1000 + 16 + 24}
+    assert cart["blobs"] == {"decoded": 16, "estimate": 0, "total": 24}
+    # Functions nothing calls stay in the code total, matched or not.
+    assert cart["code"]["total"] == 0x50
+    assert cart["code"]["exact"] + cart["code"]["fuzzy"] < cart["code"]["total"]
+    assert sum(cart[k]["total"] for k in ("code", "data", "blobs", "container")) == cart["rom_size"]
+
+
+def test_the_ps2_report_counts_the_elf_format_as_container(ps2_tree: Tree) -> None:
+    assert run_n64(ps2_tree, "dig") == 0
+    seed_ps2_map(ps2_tree)
+    seed_ps2_build(ps2_tree)
+    project = load(ps2_tree.root)
+    version = project.versions[0]
+    program = load_program(ps2, version)
+    cart = measure(project, ps2, version, program).cart
+    assert cart["blobs"] == {"decoded": 0, "estimate": 0, "total": 0}
+    assert cart["code"]["total"] == sum(r.size for r in program.code_regions())
+    assert cart["container"]["total"] == cart["rom_size"] - cart["code"]["total"] - cart["data"]["total"]
 
 
 def test_the_docs_folder_is_the_project_setting(tmp_path: Path, n64_tree: Tree) -> None:

@@ -32,7 +32,7 @@ def measured(tree: Tree, blobs: Any = None, *, raw: str | None = None) -> tuple[
     project = load(tree.root)
     version = project.versions[0]
     program = load_program(n64, version)
-    program = dataclasses.replace(program, data=program.data + bytes(TAIL))
+    program = dataclasses.replace(program, data=program.data + b"\xa5" * TAIL)
     path = project.build / version.name / "blobs-decoded.json"
     if raw is not None:
         path.write_text(raw, encoding="utf-8")

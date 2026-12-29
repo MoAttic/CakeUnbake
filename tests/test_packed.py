@@ -73,7 +73,8 @@ def test_packed_data_counts_as_data_and_not_as_rom_bytes(n64_tree: Tree) -> None
     credit = len(BLOCK) * 0x40 // len(DATA)
     assert cart["packed_rom"] == {"exact": credit, "fuzzy": 0, "total": len(BLOCK)}
     block = readme_block(load(n64_tree.root), n64, [cart])
-    assert f"{4096 + credit:,} of {cart['rom_size']:,} bytes" in block
+    assert cart["container"] == {"total": 4096}
+    assert "<code>blobs     N/A</code>" in block
 
 
 def test_data_units_must_cover_the_packed_segment(n64_tree: Tree) -> None:
@@ -196,7 +197,8 @@ def test_a_block_of_code_and_data_that_all_match_is_the_whole_rom(n64_tree: Tree
     assert cart["blobs"]["total"] == 0
     project = load(n64_tree.root)
     block = readme_block(project, n64, [cart])
-    assert f"100.00%  {size:,} of {size:,} bytes" in block
+    assert cart["container"] == {"total": 0x1000}
+    assert "<code>us   [████████████████████]  100.00%</code>" in block
 
 
 def test_a_fuzzy_packed_function_credits_its_share_of_the_block(n64_tree: Tree) -> None:

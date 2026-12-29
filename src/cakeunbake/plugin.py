@@ -80,6 +80,22 @@ class ConsolePlugin:
         fields, never its bytes. `title` is the project title, for an image that names no title of its own."""
         raise PluginError(f"the {self.name} plugin writes no report header")
 
+    def container_spans(self, program: Program, unclaimed: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        """The spans of `unclaimed` (image bytes past the header that no code, data, compressed or decoded block
+        holds) that are executable format or linker bytes. The rest are blobs.
+
+        A cartridge: a gap that holds only 0x00 or only 0xFF is alignment fill, and such a run at the end of the image
+        is trailing fill.
+        """
+        out: list[tuple[int, int]] = []
+        for start, end in unclaimed:
+            gap = program.data[start:end]
+            if gap[:1] in (b"\x00", b"\xff") and gap.count(gap[:1]) == len(gap):
+                out.append((start, end))
+            elif end == len(program.data) and gap[-1:] in (b"\x00", b"\xff"):
+                out.append((start + len(gap.rstrip(gap[-1:])), end))
+        return out
+
     def readers(self) -> list[Reader]:
         """Dig readers that only this console needs, run after the core readers."""
         return []

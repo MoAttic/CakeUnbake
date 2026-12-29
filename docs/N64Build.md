@@ -60,7 +60,7 @@ vram = 0x800B5D6C
 code = false
 ```
 
-The plugin unpacks the block with both CRCs checked. Set `code = true` for compressed code and `code = false` for data. The report counts the segment in the `code` or `data` figures, and again under `code.packed` or `data.packed`. Those bytes are not bytes of the ROM, so the `all` row leaves them out. The report counts the ROM bytes of the compressed block as `packed_rom`, not as blob bytes. It credits them in the proportion of the unpacked bytes that match.
+The plugin unpacks the block with both CRCs checked. Set `code = true` for compressed code and `code = false` for data. The report counts the segment in the `code` or `data` figures, and again under `code.packed` or `data.packed`. Those bytes are not bytes of the ROM, so they are no part of the image's buckets on their own. The report counts the ROM bytes of the compressed block as `packed_rom`, not as blob bytes. It credits them in the proportion of the unpacked bytes that match.
 
 ## Decoded blobs
 

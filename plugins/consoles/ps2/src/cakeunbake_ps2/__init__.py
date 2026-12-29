@@ -64,6 +64,11 @@ class Ps2Plugin(ConsolePlugin):
             "segments": len(program.elf.segments),
         }
 
+    def container_spans(self, program: Program, unclaimed: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        """Every unclaimed byte of an ELF is its format's: headers, tables, symbols, strings, debug data and fill.
+        The assets of a disc live in files beside the program, so only a decoded block makes a blob."""
+        return unclaimed
+
     def unpack(self, dump: bytes, version: Version) -> Program:
         return loader.load(dump, version)
 

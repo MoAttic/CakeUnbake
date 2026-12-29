@@ -30,6 +30,17 @@ def test_unpack_a_disc_and_a_lone_program(ps2_tree: Tree) -> None:
         ps2.unpack(big, Version("us", Path("x")))
 
 
+def test_the_register_record_is_no_data() -> None:
+    sections = [
+        synth.Sec(".text", flags=synth.SHF_ALLOC | synth.SHF_EXEC, addr=PS2_TEXT, data=bytes(16)),
+        synth.Sec(".vutext", flags=synth.SHF_ALLOC, addr=PS2_TEXT + 0x10, data=bytes(16)),
+        synth.Sec(".reginfo", type=0x70000006, flags=synth.SHF_ALLOC, addr=PS2_TEXT + 0x20, data=bytes(24)),
+    ]
+    elf = synth.build_elf(synth.ElfSpec(little=True, entry=PS2_TEXT, sections=sections))
+    program = ps2.unpack(elf, Version("us", Path("x")))
+    assert [(r.name, r.code) for r in program.regions] == [(".text", True), (".vutext", True)]
+
+
 def test_boot_line_is_required() -> None:
     disc = synth.iso({"SYSTEM.CNF": b"VMODE = NTSC\r\n", "A.ELF": ps2_elf()})
     with pytest.raises(PluginError, match="BOOT2"):

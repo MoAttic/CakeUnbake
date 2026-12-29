@@ -15,6 +15,8 @@ from cakeunbake.project import Version
 
 BOOT_LINE = re.compile(r"^\s*BOOT2?\s*=\s*cdrom0?:\\?([^;\s]+)", re.I | re.M)
 CODE_SECTIONS = (".text", ".vutext", ".init", ".fini")
+CONTAINER_SECTIONS = (".reginfo",)
+"""Loaded sections that are the format's own records, not data of the game."""
 EM_MIPS = 8
 
 Container = list[tuple[str, int, str]]
@@ -61,7 +63,7 @@ def load(dump: bytes, version: Version) -> Program:
         regions=[
             Region(s.name, s.offset, s.addr, s.size, code=s.code or s.name in CODE_SECTIONS, nobits=s.nobits)
             for s in elf.sections
-            if s.loaded and s.size
+            if s.loaded and s.size and s.name not in CONTAINER_SECTIONS
         ],
         elf=elf,
         facts=[
