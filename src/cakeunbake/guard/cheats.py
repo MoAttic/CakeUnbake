@@ -4,7 +4,7 @@ A matching build proves the bytes. These prove the source that made them is real
 assembler macros, no FAKEMATCH or NON_MATCHING side, no raw words in tracked assembly and no raw pointer offset
 casts that stand in for a struct. No pad stands in for a layout either, whatever name it takes (`guard/fields.py`
 reads the names). The same detection taints a function in the build, so a function that builds exact only through
-a cheat counts fuzzy.
+a cheat counts fuzzy. An assembler macro outside a body taints the functions it reaches (`guard/shadow.py`).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, hides_pad, members, struct_defs
+from cakeunbake.guard.shadow import Define, Source, shadowed
 from cakeunbake.guard.source import closing_brace, definitions, in_library, line_of, strip
 
 INLINE_ASM = re.compile(r"\b(?:__asm__|__asm|asm)\b\s*(?:volatile\b|__volatile__\b)?\s*(?:goto\s*)?\(")
@@ -100,12 +101,14 @@ _HARDWARE_DEFINE = re.compile(
 
 @dataclass(frozen=True)
 class Macro:
-    """One `#define`: its name, whether it takes arguments, and the words of its body."""
+    """One `#define`: its name, whether it takes arguments, the words of its body, its text and where it ends."""
 
     name: str
     call: bool
     words: frozenset[str]
     asm: bool
+    define: Define
+    end: int
 
 
 def _hardware_defines(text: str, hardware: frozenset[str]) -> list[tuple[int, int]]:
@@ -129,12 +132,17 @@ def macros(text: str, hardware: frozenset[str] = frozenset()) -> list[Macro]:
         found = _DEFINE.fullmatch(directive.group(0))
         if found:
             body = found.group("body")
+            args = found.group("args")
+            params = None if args is None else tuple(p.strip() for p in args[1:-1].split(","))
+            raw = text[directive.start() + found.start("body") : directive.end()]
             out.append(
                 Macro(
                     found.group("name"),
-                    found.group("args") is not None,
+                    args is not None,
                     frozenset(re.findall(r"\w+", body)),
                     directive.start() not in allowed and _ASM_WORD.search(body) is not None,
+                    Define(params, raw),
+                    directive.end(),
                 )
             )
     return out
@@ -452,10 +460,11 @@ _IDENT = re.compile(r"\w+")
 
 @dataclass(frozen=True)
 class HeaderFacts:
-    """What a source takes from a header: its tainted structs and its macros."""
+    """What a source takes from a header: its tainted structs, its macros and its text."""
 
     structs: dict[str, list[str]]
     macros: tuple[Macro, ...]
+    text: str
 
 
 @dataclass
@@ -467,25 +476,26 @@ class TaintCache:
     readers: Readers | None = None
     hardware: frozenset[str] = frozenset()
 
-    includes: dict[tuple[Path, Path, tuple[Path, ...]], tuple[Path, ...]] = field(default_factory=dict)
+    includes: dict[tuple[Path, Path, tuple[Path, ...]], tuple[tuple[int, Path], ...]] = field(default_factory=dict)
     headers: dict[tuple[Path, tuple[Path, ...]], HeaderFacts] = field(default_factory=dict)
     sources: dict[tuple[Path, str, tuple[Path, ...]], dict[str, list[str]]] = field(default_factory=dict)
 
 
 def _direct_includes(
     root: Path, current: Path, include_dirs: Sequence[Path], cache: TaintCache | None
-) -> tuple[Path, ...]:
-    """The files a file includes by quoted path, in the order written, each resolved to the first base that holds it."""
+) -> tuple[tuple[int, Path], ...]:
+    """The files a file includes by quoted path, in the order written, each with the offset of its `#include` and
+    resolved to the first base that holds it."""
     key = (root, current, tuple(include_dirs))
     if cache is not None and key in cache.includes:
         return cache.includes[key]
     text = current.read_text(encoding="utf-8", errors="replace")
-    resolved: list[Path] = []
+    resolved: list[tuple[int, Path]] = []
     for m in _INCLUDE.finditer(text):
         for base in (current.parent, *include_dirs, root):
             candidate = base / m.group(1)
             if candidate.is_file():
-                resolved.append(candidate)
+                resolved.append((m.start(), candidate))
                 break
     out = tuple(resolved)
     if cache is not None:
@@ -502,7 +512,7 @@ def _referenced_headers(
     pending = [source]
     while pending:
         current = pending.pop()
-        for candidate in _direct_includes(root, current, include_dirs, cache):
+        for _, candidate in _direct_includes(root, current, include_dirs, cache):
             if candidate not in seen:
                 seen.add(candidate)
                 found.append(candidate)
@@ -518,7 +528,7 @@ def _header_facts(header: Path, roots: Sequence[Path], cache: TaintCache | None)
     readers = cache.readers if cache is not None else None
     text = header.read_text(encoding="utf-8", errors="replace")
     hardware = cache.hardware if cache is not None else frozenset()
-    out = HeaderFacts(_tainted_structs(text, library, readers), tuple(macros(text, hardware)))
+    out = HeaderFacts(_tainted_structs(text, library, readers), tuple(macros(text, hardware)), text)
     if cache is not None:
         cache.headers[key] = out
     return out
@@ -528,6 +538,31 @@ def included_macros(root: Path, source: Path, include_dirs: Sequence[Path], cach
     """The macros of every header a file includes by quoted path, through their own includes too."""
     headers = _referenced_headers(root, source, include_dirs, cache)
     return [m for h in headers for m in _header_facts(h, include_dirs, cache).macros]
+
+
+def _source(text: str, known: Sequence[Macro]) -> Source:
+    return Source(text, tuple((m.end, m.name, m.define) for m in known))
+
+
+def _reading_order(
+    root: Path, source: Path, include_dirs: Sequence[Path], cache: TaintCache | None
+) -> list[tuple[int, Path]]:
+    """Each header a C file reaches once, in the order the compiler reads them, with the offset of the `#include` of
+    the C file that brings it in."""
+    out: list[tuple[int, Path]] = []
+    seen = {source}
+
+    def follow(at: int, header: Path) -> None:
+        if header in seen:
+            return
+        seen.add(header)
+        for _, inner in _direct_includes(root, header, include_dirs, cache):
+            follow(at, inner)
+        out.append((at, header))
+
+    for at, header in _direct_includes(root, source, include_dirs, cache):
+        follow(at, header)
+    return out
 
 
 def _follow_inlined(code: str, out: dict[str, list[str]]) -> None:
@@ -554,8 +589,9 @@ def clean_taints(
 
     A function is dirty when its body holds a cheat (written out, or through a macro or an inline helper), a
     decompiler temporary, a machine name, a pad access, a local pad struct, a View type reference or a placeholder
-    field. It is dirty too when it names a repo struct that is itself dirty: a View struct, a struct with a pad or
-    a struct with a placeholder field. A build that matches the bytes of a dirty function counts it fuzzy.
+    field. It is dirty too when an assembler macro outside its body stands over its instructions, and when it names a
+    repo struct that is itself dirty: a View struct, a struct with a pad or a struct with a placeholder field. A build
+    that matches the bytes of a dirty function counts it fuzzy.
 
     With a `cache` the headers, their tainted structs and each source's result are computed once and reused. The
     result is the same with or without one, except that only a cache with `readers` can find an unread field.
@@ -568,7 +604,8 @@ def clean_taints(
     if cache is not None and key in cache.sources:
         return {name: list(rules) for name, rules in cache.sources[key].items()}
     text = path.read_text(encoding="utf-8", errors="replace")
-    facts = [_header_facts(h, roots, cache) for h in _referenced_headers(project_root, path, roots, cache)]
+    read = {h: _header_facts(h, roots, cache) for h in _referenced_headers(project_root, path, roots, cache)}
+    facts = list(read.values())
     out = _assign(
         text,
         [
@@ -582,6 +619,11 @@ def clean_taints(
         ],
     )
     _follow_inlined(strip(text), out)
+    headers = [(at, read[h]) for at, h in _reading_order(project_root, path, roots, cache) if h in read]
+    for name in shadowed(_source(text, macros(text)), [(at, _source(f.text, f.macros)) for at, f in headers]):
+        found = out.setdefault(name, [])
+        if "cheat.inline-asm" not in found:
+            found.append("cheat.inline-asm")
     dirty: dict[str, list[str]] = {}
     for fact in facts:
         for name, rules in fact.structs.items():

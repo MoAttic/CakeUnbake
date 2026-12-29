@@ -16,6 +16,7 @@ Grading has no extra progress bar. A function is exact only when its bytes match
 - A cheat: `cheat.*` rules such as inline assembly, `FAKEMATCH`, raw pointer offsets and byte indexing.
 - A variable pinned to a register, such as `register int x asm("$3")`, in any spelling of the keyword. It counts as `cheat.inline-asm`.
 - A use of a macro that expands to inline assembly, by itself or through another macro, in the file or in a header it includes. It counts as `cheat.inline-asm` in the function that uses it.
+- An assembler macro outside every body, such as `__asm__(".macro sw reg,slot ...")` at file scope, that takes the name of an instruction. It counts as `cheat.inline-asm` in each function it reaches. See [Assembler macros outside a body](#assembler-macros-outside-a-body).
 - A cheat in an `inline` helper of the same file. The compiler puts the helper inside each function that calls it, so each of those is dirty too.
 - A machine name such as `uVar1`, `local_20` or `param_1`, and a decompiler temporary such as `temp_*` or `var_*`.
 - A `.pad` or `.gap` access, and an inline struct with a `pad`, `gap` or `unk` array.
@@ -34,6 +35,18 @@ A pad is a field not found yet, whatever name it takes. The rule `structure.head
 - Each listed reader MUST be a function of the tree, and its body MUST name the field or its struct.
 - The reader check starts when no unit is unmapped and no `INCLUDE_ASM` is left, since a reader may be assembly until then. It skips a union, a struct no code uses and a struct whose values the source writes out.
 - `@readers` MUST NOT excuse a pad name. Rename the field.
+
+## Assembler macros outside a body
+
+An assembler macro named for an instruction rewrites that instruction in the compiler output below it. The function reads as plain C, but its bytes come from the macro, so it counts fuzzy.
+
+- The macro reaches the next function when it purges itself or when a condition inside it ends it.
+- Any other macro reaches every function up to a file scope `.purgem` of its name, or up to the end of the file.
+- A helper macro that puts such a macro in place counts the same way, up to the `.purgem` of the helper.
+- The text is read through the C macros of the file and of the headers it includes, `#op` strings too.
+- A macro in an included header starts at the `#include` line.
+- A macro inside `#if` counts for every version, as inline assembly in a body does.
+- A macro with any other name, such as `glabel`, changes no compiled function and is not counted here.
 
 ## Hardware instructions
 

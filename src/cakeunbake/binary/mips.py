@@ -1,4 +1,4 @@
-"""MIPS words: the function bounds of a run of code and the relocations a linker applies.
+"""MIPS words: the function bounds of a run of code, the relocations a linker applies and the instruction names.
 
 Both consoles of the framework run a MIPS processor, so this layer is shared. The byte order is a parameter.
 """
@@ -22,6 +22,26 @@ RELOCATION_NAMES = {
     R_MIPS_HI16: "R_MIPS_HI16",
     R_MIPS_LO16: "R_MIPS_LO16",
 }
+_PLAIN = """
+abs add addi addiu addu and andi b bal beq beqz beqzl beql bge bgeu bgez bgezal bgezall bgezl bgt bgtu bgtz bgtzl
+ble bleu blez blezl blt bltu bltz bltzal bltzall bltzl bne bnel bnez bnezl break cache cfc0 cfc1 cfc2 cop0 cop1
+cop2 ctc0 ctc1 ctc2 dadd daddi daddiu daddu ddiv ddivu di div div1 divu divu1 dla dli dmfc0 dmfc1 dmtc0 dmtc1 dmul
+dmult dmultu dneg dnegu dsll dsll32 dsllv dsra dsra32 dsrav dsrl dsrl32 dsrlv dsub dsubu ei eret j jal jalr jr la lb
+lbu ld ldc1 ldl ldr lh lhu li ll lld lq lqc2 lui lw lwc1 lwc2 lwl lwr lwu madd madd1 maddu maddu1 mfc0 mfc1 mfc2
+mfhi mfhi1 mflo mflo1 mfsa move movn movz mtc0 mtc1 mtc2 mthi mthi1 mtlo mtlo1 mtsa mul mulo mulou mult mult1 multu
+multu1 neg negu nop nor not or ori pcpyh pcpyld pcpyud pref qmfc2 qmtc2 rem remu rol ror sb sc scd sd sdc1 sdl sdr
+seq sge sgeu sgt sgtu sh sle sleu sll sllv slt slti sltiu sltu sne sq sqc2 sra srav srl srlv sub subu sw swc1 swc2
+swl swr sync sync.l sync.p syscall teq tge tgeu tlt tltu tne ulh ulhu ulw ush usw xor xori
+bc1f bc1fl bc1t bc1tl bc2f bc2fl bc2t bc2tl adda.s cvt.d.l cvt.d.s cvt.d.w cvt.l.d cvt.l.s cvt.s.d cvt.s.l cvt.s.w
+cvt.w.d cvt.w.s madd.s madda.s max.s min.s msub.s msuba.s mula.s rsqrt.s suba.s
+"""
+# Each of these takes a single and a double form, such as `add.s` and `add.d`.
+_FLOAT = """
+abs add ceil.l ceil.w div floor.l floor.w l li mov movf movn movt movz mul neg recip round.l round.w s sqrt sub trunc.l
+trunc.w c.eq c.f c.le c.lt c.nge c.ngl c.ngle c.ngt c.ole c.olt c.seq c.sf c.ueq c.ule c.ult c.un
+"""
+# The instructions a compiler writes for the assembler, with the ones the assembler makes of several (`li`, `b`).
+MNEMONICS = frozenset(_PLAIN.split()) | {f"{name}.{size}" for name in _FLOAT.split() for size in "sd"}
 _BRANCH_OPS = {4, 5, 6, 7, 20, 21, 22, 23}
 _REGIMM_BRANCHES = {0, 1, 2, 3, 16, 17, 18, 19}
 
