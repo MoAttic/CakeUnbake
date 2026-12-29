@@ -1,0 +1,153 @@
+# The one tracked config of the self guard, the check this framework runs on its own source. See docs/SelfGuard.md.
+# Every path is a glob from the root of the repository. A glob that names no file stops the run.
+
+baseline = "tools/self_guard.baseline"
+
+# These rules hold no old debt. A baseline line for one of them is a finding.
+never_baselined = ["boundary.*", "effect.*", "graph.*", "test.*", "text.*"]
+
+[paths]
+source = ["src/**/*.py", "plugins/*/*/src/**/*.py", "tools/self_guard/*.py"]
+tests = ["conftest.py", "tests/**/*.py", "plugins/*/*/tests/**/*.py"]
+text = ["bin/*", "ci/*", ".github/workflows/*.yml", "tests/golden/*", "docs/diagrams/*.d2", ".gitignore"]
+docs = ["README.md", "docs/**/*.md", "plugins/**/*.md"]
+manifests = ["pyproject.toml", "plugins/*/*/pyproject.toml"]
+
+[limits]
+function_lines = 60
+function_statements = 40
+cyclomatic = 12
+cognitive = 15
+nesting = 4
+parameters = 5
+duplicate_tokens = 60
+literal_length = 4
+literal_repeats = 2
+boolean_operators = 2
+ternaries = 1
+source_lines = 400
+test_lines = 500
+doc_lines = 150
+test_cpu_ms = 100
+
+[words]
+markers = ["TODO", "FIXME", "XXX", "HACK"]
+errors = ["yet", "house", "oops", "please", "somehow", "unfortunately"]
+# A call by one of these names carries a message like a `raise` does.
+message_calls = ["Finding", "finding"]
+# Each entry is `length:digest` of a word, so this file names no game. `bin/self-guard --digest <word>` prints one.
+# A name counts inside a longer word too. A feature counts as a word or as neighbours that spell it.
+game_names = [
+    "10:84192780ef7fab4d",
+    "8:cefea6a04ecb187c",
+    "8:68c443f5993674e4",
+    "10:8e10ebaf8af89eb1",
+    "10:8d13b52c43001e84",
+    "13:61bf642aa136bc2e",
+    "5:942676beeb7ed387",
+    "8:6527ffd0577d459b",
+    "10:f64b9f2b752cd2c5",
+]
+game_features = [
+    "4:b475efdb49506e29",
+    "3:04c54ecabe01e939",
+    "5:3e8e40c0af5f5ea5",
+    "10:1e92769974f335a9",
+    "14:2e30cb6956940a87",
+    "11:005cbf0d86065b5a",
+    "9:96efcbbcbc2b6d86",
+    "13:451892f45606f800",
+    "10:94af9f2427bbc8a0",
+]
+
+[effects]
+# The one file that reads the environment, for the runner of a build.
+env_allow = ["src/cakeunbake/project.py"]
+socket_modules = ["socket", "socketserver", "ssl", "http.client", "http.server", "urllib.request", "ftplib", "smtplib"]
+
+[graph]
+core = "src/cakeunbake"
+plugins = ["plugins/*/*/src/*"]
+tools = ["tools/self_guard"]
+
+# The import graph of the core, bottom up. `files` are globs below the core. A module imports itself, its `uses`, and
+# its `types` for a type checker alone.
+
+[[module]]
+name = "base"
+files = ["__init__.py", "tsv.py", "host.py", "guard/__init__.py", "guard/finding.py", "guard/hygiene.py"]
+
+[[module]]
+name = "binary"
+files = ["binary/*.py"]
+
+[[module]]
+name = "codecs"
+files = ["codecs/*.py"]
+
+[[module]]
+name = "plugin"
+files = ["plugin.py", "language.py", "project.py"]
+types = ["dig", "program"]
+
+[[module]]
+name = "program"
+files = ["program.py"]
+uses = ["binary"]
+
+[[module]]
+name = "dig"
+files = ["dig/*.py"]
+uses = ["base", "binary", "plugin"]
+types = ["program"]
+
+[[module]]
+name = "model"
+files = ["phase1/__init__.py", "phase1/model.py"]
+uses = ["base", "plugin"]
+
+[[module]]
+name = "source"
+files = [
+    "guard/source.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
+    "guard/romcheck.py",
+]
+uses = ["binary", "model", "plugin"]
+
+[[module]]
+name = "lint"
+files = ["guard/lint.py", "guard/ratchet.py"]
+uses = ["dig", "plugin", "source"]
+
+[[module]]
+name = "pages"
+files = ["guard/spec.py", "guard/wiki.py"]
+uses = ["base", "lint", "plugin", "source"]
+
+[[module]]
+name = "phase1"
+files = [
+    "phase1/coverage.py", "phase1/decoded.py", "phase1/grade.py", "phase1/history.py", "phase1/link.py",
+    "phase1/linked.py", "phase1/load.py", "phase1/report.py", "phase1/verify.py", "phase1/weighted.py",
+]
+uses = ["base", "binary", "lint", "model", "plugin", "program", "source"]
+
+[[module]]
+name = "pipeline"
+files = ["pipeline.py"]
+uses = ["base", "lint", "model", "phase1", "plugin"]
+
+[[module]]
+name = "recipe"
+files = ["recipe/*.py"]
+uses = ["model", "pipeline", "plugin", "source"]
+
+[[module]]
+name = "gates"
+files = ["guard/phase.py", "guard/readme.py", "guard/umbrella.py"]
+uses = ["base", "lint", "model", "pages", "phase1", "pipeline", "plugin", "program", "recipe", "source"]
+
+[[module]]
+name = "cli"
+files = ["cli.py", "__main__.py"]
+uses = ["base", "dig", "gates", "lint", "pages", "phase1", "pipeline", "plugin", "recipe"]

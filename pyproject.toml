@@ -28,36 +28,82 @@ version = { attr = "cakeunbake.__version__" }
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-src = ["src", "plugins/*/*/src"]
+src = ["src", "plugins/*/*/src", "tools"]
 
 [tool.ruff.format]
 skip-magic-trailing-comma = true
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "T20"]
+select = [
+    "ANN", "B", "BLE", "C4", "C90", "D", "E", "ERA", "F", "I", "PGH", "PIE", "PL", "PT", "PTH", "RET", "RUF", "S",
+    "SIM", "T20", "UP", "W",
+]
+ignore = [
+    "D105",    # a dunder method has the meaning Python gives it
+    "D107",    # the docstring of the class covers __init__
+    "PLR2004", # clean.magic-number of the self guard reads every number, not only a compared one
+]
 
 [tool.ruff.lint.isort]
 split-on-trailing-comma = false
 
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pylint]
+max-args = 5
+max-branches = 12
+max-positional-args = 5
+max-returns = 6
+max-statements = 40
+
 [tool.ruff.lint.per-file-ignores]
 "src/cakeunbake/cli.py" = ["T20"]
 "plugins/consoles/n64/src/cakeunbake_n64/cli.py" = ["T20"]
-"tests/*" = ["T20"]
-"plugins/*/*/tests/*" = ["T20"]
+# A test asserts, prints, and says what it proves in its name.
+"tests/*" = ["D1", "S101", "T20"]
+"plugins/*/*/tests/*" = ["D1", "S101", "T20"]
+"conftest.py" = ["D1", "S101"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
+warn_unreachable = true
+enable_error_code = [
+    "deprecated",
+    "exhaustive-match",
+    "explicit-override",
+    "ignore-without-code",
+    "mutable-override",
+    "possibly-undefined",
+    "redundant-expr",
+    "redundant-self",
+    "truthy-bool",
+    "truthy-iterable",
+    "unimported-reveal",
+    "unused-awaitable",
+]
+explicit_package_bases = true
 files = [
+    "conftest.py",
+    "tests",
     "src",
     "plugins/consoles/n64/src",
+    "plugins/consoles/n64/tests",
     "plugins/consoles/ps2/src",
+    "plugins/consoles/ps2/tests",
     "plugins/languages/asm/src",
+    "plugins/languages/asm/tests",
     "plugins/languages/c/src",
+    "plugins/languages/c/tests",
     "plugins/languages/cpp/src",
+    "plugins/languages/cpp/tests",
 ]
-mypy_path = "src:plugins/consoles/n64/src:plugins/consoles/ps2/src:plugins/languages/asm/src:plugins/languages/c/src:plugins/languages/cpp/src"
+mypy_path = "src:plugins/consoles/n64/src:plugins/consoles/ps2/src:plugins/languages/asm/src:plugins/languages/c/src:plugins/languages/cpp/src:plugins/consoles/n64/tests:plugins/consoles/ps2/tests:plugins/languages/asm/tests:plugins/languages/c/tests:plugins/languages/cpp/tests:tests:tools"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "plugins"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "tools"]
