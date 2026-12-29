@@ -158,12 +158,17 @@ def test_n64_report(n64_tree: Tree) -> None:
     assert doc["fns"][0][3:] == [100.0, "src/game/player.c", 8]
 
 
-def test_n64_lint_and_phase(n64_tree: Tree) -> None:
+def test_n64_proposal_and_lint(n64_tree: Tree) -> None:
     assert run(n64_tree, "dig") == 0
     assert run(n64_tree, "proposal") == 0
     written_tree(n64_tree)
-    assert run(n64_tree, "verify") == 0
     assert run(n64_tree, "lint") == 0
+
+
+def test_n64_phase(n64_tree: Tree) -> None:
+    assert run(n64_tree, "dig") == 0
+    written_tree(n64_tree)
+    assert run(n64_tree, "verify") == 0
     assert run(n64_tree, "phase") == 0
     assert run(n64_tree, "phase", "--require", "0") == 0
     assert run(n64_tree, "phase", "--require", "1") == 1
