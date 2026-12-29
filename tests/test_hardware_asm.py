@@ -8,7 +8,7 @@ from cakeunbake.guard.cheats import TaintCache, c_hits, clean_taints, macros
 from cakeunbake.guard.lint import hardware_asm
 from cakeunbake.project import ProjectError
 
-HARDWARE = frozenset({"sync", "sync.l", "sync.p"})
+HARDWARE = frozenset({"sync", "sync.l", "sync.p", "mfc0", "cache"})
 
 
 def rules(text: str) -> list[str]:
@@ -21,10 +21,12 @@ def rules(text: str) -> list[str]:
         '#define EE_SYNC() __asm__ volatile("sync")',
         '#define EE_SYNC_L() __asm__ __volatile__("sync.l");',
         '#define EE_SYNC_P asm("sync.p") /* pipeline */',
+        '#define EE_STATUS(status) __asm__ volatile("mfc0 %0,$12" : "=r"(status))',
+        '#define EE_CACHE(op, way, line) __asm__ volatile("cache %0,%1(%2)" : : "i"(op), "i"(way), "r"(line))',
     ],
 )
 def test_a_macro_of_one_listed_instruction_is_no_cheat(define: str) -> None:
-    name = define.split()[1]
+    name = define.split(" __asm__")[0].split(" asm")[0].removeprefix("#define ")
     assert rules(f"{define}\nvoid wait(void) {{\n    {name};\n}}\n") == []
     assert [m.asm for m in macros(define, HARDWARE)] == [False]
 
@@ -45,6 +47,29 @@ def test_a_macro_of_one_listed_instruction_is_no_cheat(define: str) -> None:
 def test_any_other_assembly_macro_stays_a_cheat(define: str) -> None:
     text = f"{define}\nvoid wait(void) {{\n    EE_SYNC();\n    EE_NOP();\n}}\n"
     assert rules(text).count("cheat.inline-asm") >= 2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '"mfc0 %0,$12" : "=r"(a) : "r"(b)',
+        '"mfc0 %0,$12" : "=r"(a) : : "memory"',
+        '"mfc0 %0,$12" : "+r"(a)',
+        '"mfc0 %0,$12" : "=r"(a + 1)',
+        '"mfc0 %0,$12" : "=r"(local)',
+        '"mfc0 %0,$12; nop" : "=r"(a)',
+        '"mfc0 %0,$12\\n\\tnop" : "=r"(a)',
+        '"mfc0 %0,$12" "nop" : "=r"(a)',
+        '"mfc0 %%0,$12" : "=r"(a)',
+        '"mfc0 %0,$12 # nop" : "=r"(a)',
+        '"mtc0 %0,$12" : : "r"(a)',
+        '".set noreorder" : : "r"(a)',
+        '"" : "=r"(a)',
+    ],
+)
+def test_a_macro_that_does_more_than_its_instruction_stays_a_cheat(body: str) -> None:
+    text = f"#define EE_READ(a) __asm__ volatile({body})\nvoid wait(void) {{\n    EE_READ(x);\n}}\n"
+    assert rules(text) == ["cheat.inline-asm", "cheat.inline-asm"]
 
 
 def test_a_listed_instruction_written_in_a_body_stays_a_cheat() -> None:

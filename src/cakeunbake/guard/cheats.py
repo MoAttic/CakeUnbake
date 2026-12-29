@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, hides_pad, members, struct_defs
+from cakeunbake.guard.hardware import hardware_defines
 from cakeunbake.guard.shadow import Define, Source, shadowed
 from cakeunbake.guard.source import closing_brace, definitions, in_library, line_of, strip
 from cakeunbake.guard.unread import Slots
@@ -92,12 +93,6 @@ class Hit:
 
 _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<args>\([^)]*\))?(?P<body>.*)", re.S)
 _ASM_WORD = re.compile(r"\b(?:__asm__|__asm|asm)\b")
-# A whole `#define` that is one assembly statement of one string, with no operand and no clobber, read in the
-# stripped text, where the string is blank.
-_HARDWARE_DEFINE = re.compile(
-    r"[ \t]*#[ \t]*define[ \t]+\w+(?:\(\))?[ \t]+(?:__asm__|__asm|asm)(?:[ \t]+(?:volatile|__volatile__))?"
-    r'[ \t]*\([ \t]*"(?P<instruction> *)"[ \t]*\)[ \t]*;?[ \t]*'
-)
 
 
 @dataclass(frozen=True)
@@ -112,23 +107,11 @@ class Macro:
     end: int
 
 
-def _hardware_defines(text: str, hardware: frozenset[str]) -> list[tuple[int, int]]:
-    """The spans of the macros that hold one listed hardware instruction and nothing else."""
-    out = []
-    for directive in DIRECTIVE.finditer(strip(text)):
-        found = _HARDWARE_DEFINE.fullmatch(directive.group(0))
-        if found:
-            start, end = (directive.start() + i for i in found.span("instruction"))
-            if text[start:end] in hardware:
-                out.append(directive.span())
-    return out
-
-
 def macros(text: str, hardware: frozenset[str] = frozenset()) -> list[Macro]:
     """Every macro a file defines, in any branch of its conditionals. A macro of one `hardware` instruction is
     not counted as assembly.
     """
-    allowed = {start for start, _ in _hardware_defines(text, hardware)}
+    allowed = {start for start, _ in hardware_defines(text, hardware)}
     out = []
     for directive in DIRECTIVE.finditer(strip(text)):
         found = _DEFINE.fullmatch(directive.group(0))
@@ -178,7 +161,7 @@ def c_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] =
     code = strip(text)
     hits = macro_asm_hits(text, included, hardware)
     asm_code = code
-    for start, end in _hardware_defines(text, hardware):
+    for start, end in hardware_defines(text, hardware):
         asm_code = asm_code[:start] + " " * (end - start) + asm_code[end:]
     spans: list[tuple[int, int]] = []
     for rule, pattern in CHEAT_PATTERNS:

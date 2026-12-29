@@ -67,7 +67,9 @@ An assembler macro named for an instruction rewrites that instruction in the com
 ## Hardware instructions
 
 - `[guard] hardware_asm` lists the instructions that no compiler emits from C, such as `sync`, `sync.l` and `sync.p`.
-- A macro whose whole body is one `__asm__` statement of one listed instruction is no `cheat.inline-asm`, where it is defined or used. It takes no operand, no clobber and no second instruction.
+- A macro whose whole body is one `__asm__` statement of one listed instruction is no `cheat.inline-asm`, where it is defined or used.
+- The instruction MAY take operands, such as `mfc0 %0,$12` with `"=r"(status)`. Each operand is a parameter of the macro with one plain constraint, and the instruction MUST name every one of them.
+- A clobber, an operand that is read and written, a line break, a separator and a second instruction all stay a cheat.
 - All other inline assembly stays a cheat, and so does a listed instruction written outside such a macro.
 
 ## Budgets
