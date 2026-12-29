@@ -90,7 +90,7 @@ clean.duplicate-code src/cakeunbake/phase1/coverage.py 4
 clean.duplicate-code src/cakeunbake/phase1/report.py 4
 clean.duplicate-code src/cakeunbake/plugin.py 5
 clean.file-lines src/cakeunbake/codecs/rnc.py 60
-clean.file-lines src/cakeunbake/guard/cheats.py 270
+clean.file-lines src/cakeunbake/guard/cheats.py 253
 clean.file-lines src/cakeunbake/guard/fields.py 40
 clean.file-lines src/cakeunbake/guard/lint.py 198
 clean.file-lines src/cakeunbake/guard/spec.py 372

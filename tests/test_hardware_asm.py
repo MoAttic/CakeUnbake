@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,9 @@ def rules(text: str) -> list[str]:
     ],
 )
 def test_a_macro_of_one_listed_instruction_is_no_cheat(define: str) -> None:
-    name = define.split(" __asm__")[0].split(" asm")[0].removeprefix("#define ")
+    found = re.match(r"#define (\w+(?:\([^)]*\))?)", define)
+    assert found
+    name = found[1]
     assert rules(f"{define}\nvoid wait(void) {{\n    {name};\n}}\n") == []
     assert [m.asm for m in macros(define, HARDWARE)] == [False]
 
