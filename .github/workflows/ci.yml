@@ -49,15 +49,30 @@ jobs:
               exit 1
             fi
           done < <(git rev-list --no-merges "${range[@]}")
+      - name: Refuse a self guard baseline that rose
+        shell: bash
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          base=HEAD~1
+          for before in "$PR_BASE" "$PUSH_BEFORE"; do
+            if [ -n "$before" ] && git cat-file -e "${before}^{commit}" 2>/dev/null; then
+              base=$(git merge-base HEAD "$before")
+              break
+            fi
+          done
+          PYTHONPATH=tools python -m self_guard --against "$base"
   check:
     runs-on: ubuntu-24.04
     container: python:3.12-bookworm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Tests
+      - name: Tests, each within its processor time
         run: bin/test
-      - name: Lint
+      - name: ruff, mypy and the self guard
         run: bin/lint
       - name: Hygiene
         run: bin/hygiene

@@ -87,13 +87,14 @@ def test_blocked_steps_refuse(n64_tree: Tree) -> None:
 
 
 def test_renameproof_puts_every_file_back_when_bytes_change(n64_tree: Tree) -> None:
-    mapped(n64_tree)
+    seed_n64_map(n64_tree)
     seed_proof(n64_tree)
     root = n64_tree.root
-    assert run(n64_tree, "recipe", "name", "func_80000400", "PlayerUpdate") == 0
-    assert run(n64_tree, "recipe", "name", "func_80000420", "PlayerHelper") == 0
-    assert run(n64_tree, "recipe", "move", "unmapped/main_80000400.s", "game/player.c") == 0
-    assert apply_all(load(root), root / "recipes" / "main.toml")[-1].endswith("3 steps applied")
+    recipe = root / "recipes" / "main.toml"
+    append(recipe, Step("name", {"from": "func_80000400", "to": "PlayerUpdate"}))
+    append(recipe, Step("name", {"from": "func_80000420", "to": "PlayerHelper"}))
+    append(recipe, Step("move", {"from": "unmapped/main_80000400.s", "to": "game/player.c"}))
+    assert apply_all(load(root), recipe)[-1].endswith("3 steps applied")
     (root / "src" / "game").mkdir(parents=True)
     (root / "src" / "game" / "player.c").write_text(PLAYER_C)
     before = (root / "src" / "game" / "player.c").read_text()

@@ -16,7 +16,8 @@ dependencies = []
 cakeunbake = "cakeunbake.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+# Exact versions, for a new release of a checker can find more and turn an unchanged tree red.
+dev = ["pytest==9.2.0", "ruff==0.17.8", "mypy==2.5.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

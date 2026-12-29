@@ -10,4 +10,12 @@ status=0
 .venv/bin/python -m ruff format --check src plugins tests tools conftest.py || status=1
 .venv/bin/python -m mypy || status=1
 bin/self-guard || status=1
+# A branch may not raise the baseline it started from. A tree with no history has nothing to compare with.
+git=(git -c "safe.directory=$PWD")
+if main=$("${git[@]}" rev-parse --verify --quiet 'origin/main^{commit}' || "${git[@]}" rev-parse --verify --quiet 'main^{commit}') &&
+    start=$("${git[@]}" merge-base HEAD "$main"); then
+    PYTHONPATH=tools .venv/bin/python -m self_guard --against "$start" || status=1
+else
+    echo "lint: no main commit here, so CI alone compares the baseline"
+fi
 exit "$status"
