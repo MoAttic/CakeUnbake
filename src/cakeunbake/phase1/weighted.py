@@ -1,4 +1,4 @@
-"""Ruling 3606 standardized progress: the one weighted figure of a version and of a project.
+"""Standardized progress: the one weighted figure of a version and of a project.
 
 Every image byte sits in one of four disjoint buckets: code, data, blobs and container. Container (executable format
 and linker bytes) weighs nothing. Dead and unreferenced code stays in code. A binary with blobs weighs code 80,
