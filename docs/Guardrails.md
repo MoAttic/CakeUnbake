@@ -36,6 +36,22 @@ A pad is a field not found yet, whatever name it takes. The rule `structure.head
 - The reader check starts when no unit is unmapped and no `INCLUDE_ASM` is left, since a reader may be assembly until then. It skips a union, a struct no code uses and a struct whose values the source writes out.
 - `@readers` MUST NOT excuse a pad name. Rename the field.
 
+### Dead slots
+
+A slot that the original never touches holds no field to find. Declare it with `@unread` in the comment on its line or right above it. It is then no finding and demotes no function, but only while every check below holds. A refused slot stays a finding, and the finding says why.
+
+- The tree is all source, and every version has its dump here at its hash.
+- The struct is named and defined once. Neither it nor the field is a union or written inside another struct.
+- The field stands alone on its line, no code names it, and no named array stands right before it.
+- No code casts a pointer of the type to bytes or to a number.
+- The offset follows from the type definitions. A bitfield, an attribute, a conditional in a body or an unknown type refuses.
+- No function that can hold the struct has a load, store or address immediate at the offset, in any ROM. Those are the functions that name the type or a field, global or function declared with it, their callees that take a `void *` or byte pointer, and the callers of those that some version's `symbols.tsv` does not hold. Such a function with no code and no caller refuses.
+- No code forms an absolute address inside the slot of a declared object. The object is in `symbols.tsv` with a size that fits the type.
+
+The pointer may be passed by type as far as it likes. Addresses are checked only for a global declared with the type itself, not for one that holds it as a member. The check does not follow it further than that: a pointer held as `void *` and walked elsewhere, an offset computed in a register, a `$gp` relative access, DMA and a whole struct copy or clear are not seen. Tag a slot only when none of these touches it.
+
+A checkout without the dumps clears nothing, so set a budget from a checkout that has them.
+
 ## Assembler macros outside a body
 
 An assembler macro named for an instruction rewrites that instruction in the compiler output below it. The function reads as plain C, but its bytes come from the macro, so it counts fuzzy.

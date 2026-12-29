@@ -70,6 +70,7 @@ from cakeunbake.guard.cheats import (
 )
 from cakeunbake.guard.fields import Readers
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
+from cakeunbake.guard.unread import Slots
 from cakeunbake.language import for_path, header_suffixes, is_header
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.project import Project, ProjectError
@@ -232,7 +233,8 @@ def tree_cache(project: Project) -> TaintCache:
     until then a reader may be a function that is not written yet."""
     maps = [project.version_dir(v.name) / "units.tsv" for v in project.versions]
     complete = bool(maps) and all(m.is_file() and "unmapped/" not in m.read_text(encoding="utf-8") for m in maps)
-    return TaintCache(Readers(tracked_sources(project), complete), hardware_asm(project))
+    readers = Readers(tracked_sources(project), complete)
+    return TaintCache(readers, hardware_asm(project), Slots(project, readers))
 
 
 def is_library_path(project: Project, path: Path) -> bool:
@@ -299,19 +301,17 @@ def scan_file(
         ]
     if scan.is_header and not library:
         scan.types = type_names(text)
-        scan.findings += [
-            Finding(rel, h.line, h.rule, f"a pad stands in for fields not found yet: {h.text}")
-            for h in header_pad_hits(text)
-        ]
-        scan.findings += [
-            Finding(
-                rel,
-                h.line,
-                h.rule,
-                f"no code reads {h.text}: split it into real fields, or list the functions that touch it as @readers",
-            )
+        slots = cache.slots.judge(text) if cache.slots is not None else {}
+        pads = [(h, f"a pad stands in for fields not found yet: {h.text}") for h in header_pad_hits(text)]
+        pads += [
+            (h, f"no code reads {h.text}: split it into real fields, or list the functions that touch it as @readers")
             for h in (unread_field_hits(text, cache.readers) if cache.readers is not None else [])
         ]
+        for h, message in pads:
+            refusal = slots.get(h.line)
+            if refusal != "":
+                note = f"; @unread is refused: {refusal}" if refusal else ""
+                scan.findings.append(Finding(rel, h.line, h.rule, message + note))
     scan.findings += [
         Finding(rel, h.line, h.rule, f"{h.text} is a decompiler temporary, name what it holds") for h in temp_hits(text)
     ]

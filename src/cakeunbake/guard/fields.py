@@ -297,6 +297,14 @@ class Readers:
             self._code[path] = strip(self._sources()[path])
         return self._code[path]
 
+    def tree(self) -> list[tuple[Path, str]] | None:
+        """Each file of the tree with its stripped code, or None while a reader may still be assembly."""
+        if self._complete:
+            self._sources()
+        if not self._complete:
+            return None
+        return [(p, self._stripped(p)) for p in self._sources()]
+
     def reads(self, name: str) -> bool:
         """True when code of the tree names this field outside a struct body's own declarations."""
         if name not in self._read:
@@ -405,8 +413,8 @@ def _statement_end(code: str, at: int) -> int:
     return end if end >= 0 else len(code)
 
 
-def _listed_readers(text: str, at: int) -> list[str]:
-    """The functions a field's own comment lists after `@readers`: on its line, or in the comment right above it."""
+def field_note(text: str, at: int) -> str:
+    """A field's own words: the rest of its line, and the comment right above it."""
     line = text.rfind("\n", 0, at) + 1
     end = text.find("\n", at)
     note = text[at : end if end >= 0 else len(text)]
@@ -419,5 +427,10 @@ def _listed_readers(text: str, at: int) -> list[str]:
             if not previous.lstrip().startswith("//"):
                 break
             note += previous
-    found = READERS_TAG.search(note)
+    return note
+
+
+def _listed_readers(text: str, at: int) -> list[str]:
+    """The functions a field's own comment lists after `@readers`."""
+    found = READERS_TAG.search(field_note(text, at))
     return re.split(r"\s*,\s*", found.group(1)) if found else []

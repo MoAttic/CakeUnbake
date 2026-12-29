@@ -10,6 +10,7 @@ import pytest
 from cakeunbake.guard import cheats
 from cakeunbake.guard.cheats import TaintCache, clean_taints
 from cakeunbake.guard.fields import Readers
+from cakeunbake.guard.unread import Slots
 from cakeunbake.phase1.report import MeasureCache
 
 DIRTY_H = "typedef struct Padded {\n    u8 pad[8];\n} Padded;\ntypedef struct View {\n    s32 x;\n} View;\n"
@@ -98,9 +99,9 @@ def test_tainted_structs_parse_once_per_header_across_sources(tmp_path: Path, mo
     calls: list[int] = []
     original = cheats._tainted_structs
 
-    def counting(text: str, library: bool, readers: Readers | None) -> dict[str, list[str]]:
+    def counting(text: str, library: bool, readers: Readers | None, slots: Slots | None) -> dict[str, list[str]]:
         calls.append(1)
-        return original(text, library, readers)
+        return original(text, library, readers, slots)
 
     monkeypatch.setattr(cheats, "_tainted_structs", counting)
     cache = TaintCache()

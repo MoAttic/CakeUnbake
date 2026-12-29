@@ -18,6 +18,7 @@ from pathlib import Path
 from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, hides_pad, members, struct_defs
 from cakeunbake.guard.shadow import Define, Source, shadowed
 from cakeunbake.guard.source import closing_brace, definitions, in_library, line_of, strip
+from cakeunbake.guard.unread import Slots
 
 INLINE_ASM = re.compile(r"\b(?:__asm__|__asm|asm)\b\s*(?:volatile\b|__volatile__\b)?\s*(?:goto\s*)?\(")
 FAKEMATCH = re.compile(r"\bFAKEMATCH\b")
@@ -435,7 +436,12 @@ def placeholder_field_hits(text: str) -> list[Hit]:
 _INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
 
 
-def _tainted_structs(text: str, library: bool, readers: Readers | None) -> dict[str, list[str]]:
+def cleared_lines(text: str, slots: Slots | None) -> set[int]:
+    """The lines of a header whose `@unread` field is cleared: nothing on them hides a field not found yet."""
+    return {line for line, refusal in slots.judge(text).items() if not refusal} if slots is not None else set()
+
+
+def _tainted_structs(text: str, library: bool, readers: Readers | None, slots: Slots | None) -> dict[str, list[str]]:
     """The struct and typedef names of a header with the rules of the hits inside each struct.
 
     A library header keeps the field names its SDK gave it, so only its pad arrays are read. Without `readers` the
@@ -444,6 +450,9 @@ def _tainted_structs(text: str, library: bool, readers: Readers | None) -> dict[
     pads = pad_array_hits(text) if library else header_pad_hits(text)
     if readers is not None and not library:
         pads += unread_field_hits(text, readers)
+    if not library:
+        cleared = cleared_lines(text, slots)
+        pads = [h for h in pads if h.line not in cleared]
     hits = [*pads, *view_struct_hits(text, True), *placeholder_field_hits(text), *machine_hits(text)]
     out: dict[str, list[str]] = {}
     for d in struct_defs(code):
@@ -471,10 +480,12 @@ class HeaderFacts:
 class TaintCache:
     """What `clean_taints` reads once and reuses: the direct includes of each file, the tainted structs and
     macros of each header and the finished result of each source. A cache is valid while the files on disk do not
-    change. `readers` is what the whole tree reads: without it no field is called unread."""
+    change. `readers` is what the whole tree reads: without it no field is called unread. `slots` judges the
+    `@unread` fields: without it no slot is cleared."""
 
     readers: Readers | None = None
     hardware: frozenset[str] = frozenset()
+    slots: Slots | None = None
 
     includes: dict[tuple[Path, Path, tuple[Path, ...]], tuple[tuple[int, Path], ...]] = field(default_factory=dict)
     headers: dict[tuple[Path, tuple[Path, ...]], HeaderFacts] = field(default_factory=dict)
@@ -528,7 +539,8 @@ def _header_facts(header: Path, roots: Sequence[Path], cache: TaintCache | None)
     readers = cache.readers if cache is not None else None
     text = header.read_text(encoding="utf-8", errors="replace")
     hardware = cache.hardware if cache is not None else frozenset()
-    out = HeaderFacts(_tainted_structs(text, library, readers), tuple(macros(text, hardware)), text)
+    slots = cache.slots if cache is not None else None
+    out = HeaderFacts(_tainted_structs(text, library, readers, slots), tuple(macros(text, hardware)), text)
     if cache is not None:
         cache.headers[key] = out
     return out
