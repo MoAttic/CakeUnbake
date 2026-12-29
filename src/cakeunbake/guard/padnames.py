@@ -113,7 +113,7 @@ def _is_offset(word: str) -> bool:
 def _split(name: str) -> tuple[str, str] | None:
     """The stems a name opens with and what follows them, or None when it opens with no stem."""
     found = _HIDDEN.fullmatch(name)
-    return found.group("stems", "rest") if found else None
+    return (found.group("stems"), found.group("rest")) if found else None
 
 
 def _glued(stems: str, rest: str) -> bool:
