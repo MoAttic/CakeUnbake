@@ -6,7 +6,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from cakeunbake.parity.contract import CHANNELS, ParityCase, ParityError, Picture, Role, Rule, Statement, Value
+from cakeunbake.parity.contract import CHANNELS, Case, ParityError, Picture, Role, Rule, Statement, Value
 
 
 @dataclass(frozen=True)
@@ -56,10 +56,20 @@ def _numbers(value: Value) -> tuple[float, ...] | None:
     return (value,) if isinstance(value, (int, float)) else None
 
 
+def _seen(picture: Picture) -> bytes:
+    """The pixels as they show. The color of a clear pixel never does, so it counts as black."""
+    out = bytearray(picture.rgba)
+    for alpha in range(CHANNELS - 1, len(out), CHANNELS):
+        if not out[alpha]:
+            out[alpha - CHANNELS + 1 : alpha] = bytes(CHANNELS - 1)
+    return bytes(out)
+
+
 def _picture_difference(want: Picture, got: Picture, tolerance: float) -> str:
     if (want.width, want.height) != (got.width, got.height):
         return f"is {got.width}x{got.height} and not {want.width}x{want.height}"
-    deltas = [abs(a - b) for a, b in zip(want.rgba, got.rgba, strict=True)]
+    left, right = _seen(want), _seen(got)
+    deltas = [abs(a - b) for a, b in zip(left, right, strict=True)]
     wrong = sorted({i // CHANNELS for i, delta in enumerate(deltas) if delta > tolerance})
     if not wrong:
         return ""
@@ -105,7 +115,7 @@ def _judge(fact: str, rule: Rule, told: Mapping[Role, Statement]) -> Judged:
     return Judged(fact, rule, answers, tuple(findings))
 
 
-def _check_case(case: ParityCase, told: Mapping[Role, Statement]) -> None:
+def _check_case(case: Case, told: Mapping[Role, Statement]) -> None:
     """Refuse a run that could match without all three witnesses."""
     if set(told) != set(Role):
         raise ParityError(f"{case.name} needs a statement of each of {', '.join(Role)}")
@@ -116,7 +126,7 @@ def _check_case(case: ParityCase, told: Mapping[Role, Statement]) -> None:
         _check_answers(role, statement)
 
 
-def judge(case: ParityCase, told: Mapping[Role, Statement]) -> Verdict:
+def judge(case: Case, told: Mapping[Role, Statement]) -> Verdict:
     """Hold every answer to the rules of the case."""
     _check_case(case, told)
     judged, general = [], []

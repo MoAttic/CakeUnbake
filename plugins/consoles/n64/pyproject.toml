@@ -14,5 +14,9 @@ dependencies = ["cakeunbake"]
 [project.entry-points."cakeunbake.consoles"]
 n64 = "cakeunbake_n64:plugin"
 
+[project.entry-points."cakeunbake.witnesses"]
+n64-archive = "cakeunbake_n64.witnesses:archive"
+n64-emulator = "cakeunbake_n64.witnesses:emulator"
+
 [tool.setuptools.packages.find]
 where = ["src"]

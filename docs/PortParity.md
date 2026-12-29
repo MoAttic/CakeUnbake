@@ -3,11 +3,10 @@
 `cakeunbake parity` checks what a port does and ships against the decomp and against the original program in an emulator. It replaces reading two versions side by side by hand.
 
 ```sh
-cakeunbake parity
-cakeunbake parity <case> --input <name>=<path> --out <empty folder>
+cakeunbake parity <case file> --input <name>=<path> --out <empty folder>
 ```
 
-The first form lists the installed cases. The second one exits 0 only when every fact matches.
+It exits 0 only when every fact matches.
 
 ## Three witnesses
 
@@ -43,9 +42,27 @@ A case where no rule asks one of the three witnesses is refused, and so are an u
 
 `--out` gets `parity.json` with the schema `cakeunbake.parity/1`, `parity.txt` for a reader, and a PNG of each witness for every picture that fails. The same evidence gives the same bytes. The report names inputs by digest or version and holds no path and no time. The pictures are game content, so they MUST stay untracked.
 
-## Add a case
+## The case file
 
-A case lives in the port repository, since it knows the game. Extend `ParityCase` from `cakeunbake.parity.contract`, set `name`, `title`, `inputs` and `rules`, and implement `testify(role, inputs)`. Register the instance under the entry point group `cakeunbake.parity` by its own name.
+A case is a TOML file in the port repository, since it knows the game. It holds no code. A key that nothing reads is refused.
+
+- `schema` is `cakeunbake.case/1`. `name` and `title` say what the case is.
+- `[inputs]` names each path that a run needs and what it is.
+- `[[rules]]` holds `prefix`, `unit`, `tolerance` and, for a waiver, `roles` and `waiver`.
+- `[shared]` holds what more than one witness reads.
+- `[witness.source]`, `[witness.reference]` and `[witness.port]` each name a witness under `use` and hold its settings.
+
+## Witnesses
+
+`use = "program"` runs a program of the port in any language. `run` lists its arguments, where `{name}` is the path of an input. It prints one JSON object and exits 0:
+
+```json
+{"schema": "cakeunbake.witness/1", "facts": {"lift.seconds.1": 3.0, "texture.7": {"width": 1, "height": 1, "rgba": "ff0000ff"}}}
+```
+
+A fact is a number, a text, a list of numbers or a picture with its RGBA8 rows as hex digits. The digest of each input file goes into the evidence.
+
+A package adds a witness of its own under the entry point group `cakeunbake.witnesses`, as a `Witness` instance named like its entry point. The [N64 plugin](N64Parity) brings two.
 
 ## The emulator
 

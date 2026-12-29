@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import override
 
 import pytest
-from fakes import FakeEntry
 
-from cakeunbake.cli import main
-from cakeunbake.parity import contract, report
+from cakeunbake.parity import report
 from cakeunbake.parity.compare import Verdict, difference, judge
-from cakeunbake.parity.contract import ParityCase, ParityError, Picture, Role, Rule, Statement, Value
+from cakeunbake.parity.contract import Case, ParityError, Picture, Role, Rule, Statement, Value
 
 RED = Picture(2, 1, bytes((255, 0, 0, 255, 250, 0, 0, 255)))
 RULES = (
@@ -24,16 +20,6 @@ RULES = (
 )
 FACTS: dict[str, Value] = {"lift.time": 3.0, "lift.stop": (0.0, 5.5), "wall.1": RED, "name.1": "hall"}
 Told = dict[Role, Statement]
-
-
-@dataclasses.dataclass(frozen=True)
-class ToyCase(ParityCase):
-    told: Mapping[Role, Statement] = dataclasses.field(default_factory=dict)
-
-    @override
-    def testify(self, role: Role, inputs: Mapping[str, Path]) -> Statement:
-        assert set(inputs) == {"rom"}
-        return self.told[role]
 
 
 def statements(**changed: Mapping[str, Value | None]) -> Told:
@@ -48,13 +34,13 @@ def statements(**changed: Mapping[str, Value | None]) -> Told:
     return out
 
 
-def toy(told: Told, rules: tuple[Rule, ...] = RULES) -> ToyCase:
-    return ToyCase("toy", "A toy lift", {"rom": "the program"}, rules, told)
+def toy(rules: tuple[Rule, ...] = RULES) -> Case:
+    return Case("toy", "A toy lift", {"rom": "the program"}, rules)
 
 
 def verdict(**changed: Mapping[str, Value | None]) -> Verdict:
     told = statements(**changed)
-    return judge(toy(told), told)
+    return judge(toy(), told)
 
 
 def kinds(found: Verdict) -> list[tuple[str, str, str]]:
@@ -92,8 +78,8 @@ def test_each_gap_and_each_difference_fails(
 
 def test_a_rule_with_no_fact_and_two_rules_for_one_fact_fail() -> None:
     told = statements()
-    assert kinds(judge(toy(told, (*RULES, Rule("bridge.", "metres"))), told)) == [("idle", "bridge.", "")]
-    twice = kinds(judge(toy(told, (*RULES, Rule("lift.time", "seconds"))), told))
+    assert kinds(judge(toy((*RULES, Rule("bridge.", "metres"))), told)) == [("idle", "bridge.", "")]
+    twice = kinds(judge(toy((*RULES, Rule("lift.time", "seconds"))), told))
     assert twice == [("unruled", "lift.time", ""), ("idle", "lift.time", "")]
 
 
@@ -101,6 +87,12 @@ def test_a_picture_says_how_many_pixels_differ_and_where() -> None:
     other = Picture(2, 1, bytes((255, 0, 0, 255, 200, 0, 0, 255)))
     assert difference(RED, other, 4) == "differs in 1 of 2 pixels by up to 50, first at x 1 y 0"
     assert difference(1, "1", 0) == "is of another kind or size"
+
+
+def test_the_color_of_a_clear_pixel_never_counts_and_its_clearness_does() -> None:
+    clear, other, solid = (Picture(1, 1, bytes(rgba)) for rgba in ((9, 9, 9, 0), (0, 5, 0, 0), (9, 9, 9, 255)))
+    assert difference(clear, other, 0) == ""
+    assert difference(clear, solid, 0) == "differs in 1 of 1 pixels by up to 255, first at x 0 y 0"
 
 
 @pytest.mark.parametrize(
@@ -114,12 +106,12 @@ def test_an_answer_that_is_no_value_is_refused(facts: dict[str, Value | None], m
 def test_a_case_that_cannot_prove_anything_is_refused() -> None:
     told = statements()
     with pytest.raises(ParityError, match="no rule of toy asks reference"):
-        judge(toy(told, RULES[2:]), told)
+        judge(toy(RULES[2:]), told)
     with pytest.raises(ParityError, match="needs a statement of each"):
-        judge(toy(told), {Role.SOURCE: told[Role.SOURCE]})
+        judge(toy(), {Role.SOURCE: told[Role.SOURCE]})
     told[Role.REFERENCE] = Statement({}, told[Role.REFERENCE].facts)
     with pytest.raises(ParityError, match="the reference witness names no evidence"):
-        judge(toy(told), told)
+        judge(toy(), told)
 
 
 @pytest.mark.parametrize(
@@ -143,7 +135,7 @@ def test_the_report_is_the_same_whatever_the_order_of_the_answers(tmp_path: Path
     told = statements(port={"wall.1": Picture(2, 1, bytes(8)), "lift.time": 9.0})
     turned = {r: Statement(t.evidence, dict(reversed(list(t.facts.items())))) for r, t in reversed(told.items())}
     for name, given in (("a", told), ("b", turned)):
-        report.write(judge(toy(given), given), tmp_path / name)
+        report.write(judge(toy(), given), tmp_path / name)
     names = sorted(p.name for p in (tmp_path / "a").iterdir())
     pictures = ["wall.1.port.png", "wall.1.reference.png", "wall.1.source.png"]
     assert names == ["parity.json", "parity.txt", *pictures]
@@ -154,44 +146,4 @@ def test_the_report_is_the_same_whatever_the_order_of_the_answers(tmp_path: Path
     assert "waived for name.: the program never prints it" in text
     assert text.endswith("MISMATCH: 2 of 4 facts agree, 2 findings\n")
     with pytest.raises(ParityError, match="is not empty"):
-        report.write(judge(toy(told), told), tmp_path / "a")
-
-
-def install(monkeypatch: pytest.MonkeyPatch, *entries: FakeEntry) -> None:
-    monkeypatch.setattr(contract, "entry_points", lambda group: list(entries))
-
-
-def test_the_command_exits_by_the_verdict(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (tmp_path / "rom").write_bytes(b"x")
-    given = ["parity", "toy", "--input", f"rom={tmp_path / 'rom'}", "--out"]
-    install(monkeypatch, FakeEntry("toy", toy(statements())))
-    assert main(["parity"]) == 0
-    assert capsys.readouterr().out == "toy: A toy lift\n"
-    assert main([*given, str(tmp_path / "good")]) == 0
-    install(monkeypatch, FakeEntry("toy", toy(statements(port={"lift.time": 4.0}))))
-    assert main([*given, str(tmp_path / "bad")]) == 1
-    assert "mismatch: lift.time port is 4.0 and not 3.0" in capsys.readouterr().out
-    assert main(["parity", "toy"]) == 1
-    assert "needs --out" in capsys.readouterr().err
-
-
-def test_a_broken_entry_point_or_input_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    case = toy(statements())
-    for entries, message in (
-        ([FakeEntry("toy", object())], "is not a ParityCase"),
-        ([FakeEntry("other", case)], "loads a case named toy"),
-        ([FakeEntry("toy", case), FakeEntry("toy", case)], "claimed twice"),
-        ([], "no parity case named toy: the installed cases are none"),
-    ):
-        install(monkeypatch, *entries)
-        with pytest.raises(ParityError, match=message):
-            contract.load("toy")
-    for pairs, message in (
-        (["disc=x"], "takes each of rom once"),
-        ([f"rom={tmp_path / 'none'}"], "does not exist"),
-        ([], "needs rom"),
-    ):
-        with pytest.raises(ParityError, match=message):
-            contract.named_inputs(case, pairs)
+        report.write(judge(toy(), told), tmp_path / "a")

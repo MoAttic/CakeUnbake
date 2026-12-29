@@ -1,23 +1,27 @@
-"""The parity case seam: what a port repository implements to have its behavior and its assets checked.
+"""The parity seam: the values, the rules and the witnesses of a check that holds a port to its original.
 
 A case asks three witnesses for the same named facts. `source` answers from the decomp, `reference` from the original
 program in an emulator and `port` from what the port ships. The witnesses MUST NOT share a decoder, for two readings by
 one reader agree on its mistakes. A rule says for each fact its unit, its tolerance and who has to answer.
 
-The core ships no case. A package adds one under the entry point group `cakeunbake.parity`, as a `ParityCase` instance
-named like its entry point.
+A case is a data file of the port, so the core knows no game. A witness is a program that the case names, or one that a
+package adds under the entry point group `cakeunbake.witnesses`, as a `Witness` instance named like its entry point.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from importlib.metadata import entry_points
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-GROUP = "cakeunbake.parity"
+if TYPE_CHECKING:
+    from cakeunbake.parity.settings import Settings
+
+GROUP = "cakeunbake.witnesses"
 CHANNELS = 4
 
 
@@ -83,43 +87,44 @@ class Statement:
 
 
 @dataclass(frozen=True)
-class ParityCase:
-    """The base every case extends. `inputs` maps the name of each path the case needs to what it is."""
+class Case:
+    """One scene of a port. `inputs` maps the name of each path that a run needs to what it is."""
 
-    name: str = ""
-    title: str = ""
-    inputs: Mapping[str, str] = field(default_factory=dict)
-    rules: tuple[Rule, ...] = ()
+    name: str
+    title: str
+    inputs: Mapping[str, str]
+    rules: tuple[Rule, ...]
 
-    def testify(self, role: Role, inputs: Mapping[str, Path]) -> Statement:
-        """Every fact this witness can answer. It raises ParityError rather than leave one out in silence."""
+
+class Witness:
+    """The base every witness extends. `name` is the key of its entry point and what a case file calls it."""
+
+    name = ""
+
+    def testify(self, own: Settings, shared: Settings, inputs: Mapping[str, Path]) -> Statement:
+        """Every fact this witness can answer. It raises ParityError rather than leave one out in silence.
+
+        `own` is its table in the case file and `shared` is the table that all witnesses read.
+        """
         raise NotImplementedError
 
 
-def registry() -> dict[str, ParityCase]:
-    """Every installed case, by name."""
-    found: dict[str, ParityCase] = {}
+def registry() -> dict[str, Witness]:
+    """Every installed witness, by name."""
+    found: dict[str, Witness] = {}
     for entry in sorted(entry_points(group=GROUP), key=lambda e: e.name):
         loaded = entry.load()
-        if not isinstance(loaded, ParityCase):
-            raise ParityError(f"the entry point {entry.name} of {GROUP} is not a ParityCase instance")
+        if not isinstance(loaded, Witness):
+            raise ParityError(f"the entry point {entry.name} of {GROUP} is not a Witness instance")
         if loaded.name != entry.name:
-            raise ParityError(f"the entry point {entry.name} of {GROUP} loads a case named {loaded.name}")
+            raise ParityError(f"the entry point {entry.name} of {GROUP} loads a witness named {loaded.name}")
         if entry.name in found:
-            raise ParityError(f"the case name {entry.name} is claimed twice")
+            raise ParityError(f"the witness name {entry.name} is claimed twice")
         found[entry.name] = loaded
     return found
 
 
-def load(name: str) -> ParityCase:
-    """The installed case of this name."""
-    cases = registry()
-    if name not in cases:
-        raise ParityError(f"no parity case named {name}: the installed cases are {', '.join(cases) or 'none'}")
-    return cases[name]
-
-
-def named_inputs(case: ParityCase, pairs: list[str]) -> dict[str, Path]:
+def named_inputs(case: Case, pairs: list[str]) -> dict[str, Path]:
     """The paths of `name=path` arguments. A missing, unknown, repeated or absent one is refused."""
     given: dict[str, Path] = {}
     for pair in pairs:

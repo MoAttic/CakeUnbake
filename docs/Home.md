@@ -19,7 +19,8 @@ Every game runs across two repositories that overlap naturally: the **Decomp** r
 - [Getting Started](GettingStarted): Install the core with its plugins, then run `cakeunbake check` and `cakeunbake install-hooks`.
 - [Plugins](Plugins): The console and language plugin contract, the standalone package layout and the `[project]` keys.
 - [Phases](Phases): The one phase numbering, 0 through 6, with both Port Gates and the milestones up to Stable first light.
-- [Port Parity](PortParity): The `cakeunbake parity` check that holds a port to the decomp and to the emulated original, and how a port repository adds a case.
+- [Port Parity](PortParity): The `cakeunbake parity` check that holds a port to the decomp and to the emulated original, and the case file of a port.
+- [N64 Parity](N64Parity): The two witnesses of a cartridge, one that reads it by the data files of its decomp and one that runs it.
 - [Shim Removal](Phase4ShimRemoval): Display timing and the stick mouse leave first. Then the gates of Phases 3 through 6 delete `shim/` and keep console saves.
 - [Guardrails](Guardrails): Exact versus fuzzy grading with clean code rules folded in: a byte exact function with dirty source counts fuzzy, and which rules take a budget.
 - [Handoff](Handoff): The three layer guardrail stack, what `cakeunbake check` runs, and the workflow for a contributor who takes over a decomp.

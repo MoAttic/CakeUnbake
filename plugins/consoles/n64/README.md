@@ -6,6 +6,7 @@ The `n64` console: a cartridge ROM, the VR4300 o32 ABI and the libultra SDK.
 - Target flags for the `ido` and `gcc` compiler families.
 - Unpacks segments held in RNC blocks.
 - Adds the `cakeunbake n64` [build passes](../../../docs/N64Build.md).
+- Brings the witnesses `n64-archive` and `n64-emulator` for [port parity](../../../docs/N64Parity.md).
 - Pairs with the [C](../../languages/c/README.md), [C++](../../languages/cpp/README.md) and [assembly](../../languages/asm/README.md) plugins.
 
 See the [plugin contract](../../../docs/Plugins.md).

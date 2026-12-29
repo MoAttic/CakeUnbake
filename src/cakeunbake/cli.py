@@ -22,10 +22,10 @@ from cakeunbake.guard.phase import blockers, gate_lines, phases, structure_findi
 from cakeunbake.guard.ratchet import ratchet
 from cakeunbake.guard.spec import DOCS, check_pages, overview_of, project_sources, standalone_sources, write_pages
 from cakeunbake.host import HostError
-from cakeunbake.parity import contract as parity
+from cakeunbake.parity import casefile
 from cakeunbake.parity import report as parity_report
 from cakeunbake.parity.compare import judge
-from cakeunbake.parity.contract import ParityError, Role
+from cakeunbake.parity.contract import ParityError, named_inputs
 from cakeunbake.phase1.coverage import blob_coverage, derive_blobs, read_blobs, roundtrip, write_blobs
 from cakeunbake.phase1.decoded import write_decoded
 from cakeunbake.phase1.history import extract_history, format_json, format_markdown
@@ -226,14 +226,8 @@ def cmd_blobs_decoded(args: argparse.Namespace) -> int:
 
 def cmd_parity(args: argparse.Namespace) -> int:
     """Phase 4: hold a port to the decomp and to the original program in an emulator."""
-    if not args.case:
-        _say([f"{case.name}: {case.title}" for case in parity.registry().values()])
-        return 0
-    if not args.out:
-        raise ParityError("a parity run needs --out, an empty folder for its report")
-    case = parity.load(args.case)
-    inputs = parity.named_inputs(case, args.input)
-    verdict = judge(case, {role: case.testify(role, inputs) for role in Role})
+    book = casefile.load(Path(args.case))
+    verdict = judge(book.case, book.hear(named_inputs(book.case, args.input)))
     parity_report.write(verdict, Path(args.out))
     _say(parity_report.lines(verdict))
     return 0 if verdict.match else 1
@@ -280,9 +274,9 @@ def _add_recipe(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
 
 def _add_parity(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     pc = sub.add_parser("parity", help="phase 4: check a port against the decomp and the emulated original")
-    pc.add_argument("case", nargs="?", help="an installed case, or nothing to list them")
+    pc.add_argument("case", help="the case file of the port, in TOML")
     pc.add_argument("--input", action="append", default=[], metavar="NAME=PATH", help="one input of the case")
-    pc.add_argument(OUT, metavar="DIR", help="the empty folder for the report")
+    pc.add_argument(OUT, metavar="DIR", required=True, help="the empty folder for the report")
     pc.set_defaults(run=cmd_parity)
 
 

@@ -150,6 +150,7 @@ uses = ["base", "lint", "model", "pages", "phase1", "pipeline", "plugin", "progr
 [[module]]
 name = "parity"
 files = ["parity/*.py"]
+uses = ["base"]
 
 [[module]]
 name = "cli"

@@ -3,6 +3,7 @@
 - [Plugins](Plugins)
 - [Vertical Phases](Phases)
 - [Port Parity](PortParity)
+- [N64 Parity](N64Parity)
 - [Shim Removal](Phase4ShimRemoval)
 - [Guardrails](Guardrails)
 - [Handoff](Handoff)
