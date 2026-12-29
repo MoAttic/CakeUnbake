@@ -109,7 +109,7 @@ uses = ["base", "plugin"]
 [[module]]
 name = "source"
 files = [
-    "guard/source.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
+    "guard/source.py", "guard/padnames.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
     "guard/romcheck.py", "guard/hardware.py",
 ]
 uses = ["binary", "model", "plugin"]

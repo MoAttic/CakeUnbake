@@ -9,7 +9,7 @@ clean.boolean-chain src/cakeunbake/codecs/rnc.py 1
 clean.boolean-chain src/cakeunbake/dig/run.py 1
 clean.boolean-chain src/cakeunbake/dig/strings.py 1
 clean.boolean-chain src/cakeunbake/guard/cheats.py 2
-clean.boolean-chain src/cakeunbake/guard/fields.py 2
+clean.boolean-chain src/cakeunbake/guard/fields.py 1
 clean.boolean-chain src/cakeunbake/guard/hygiene.py 3
 clean.boolean-chain src/cakeunbake/guard/lint.py 2
 clean.boolean-chain src/cakeunbake/guard/phase.py 4
@@ -65,7 +65,7 @@ clean.cyclomatic src/cakeunbake/dig/stabs.py 17
 clean.cyclomatic src/cakeunbake/dig/strings.py 1
 clean.cyclomatic src/cakeunbake/dig/symtab.py 13
 clean.cyclomatic src/cakeunbake/guard/cheats.py 21
-clean.cyclomatic src/cakeunbake/guard/fields.py 13
+clean.cyclomatic src/cakeunbake/guard/fields.py 11
 clean.cyclomatic src/cakeunbake/guard/hygiene.py 9
 clean.cyclomatic src/cakeunbake/guard/layout.py 2
 clean.cyclomatic src/cakeunbake/guard/lint.py 62
@@ -91,7 +91,6 @@ clean.duplicate-code src/cakeunbake/phase1/report.py 4
 clean.duplicate-code src/cakeunbake/plugin.py 5
 clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 253
-clean.file-lines src/cakeunbake/guard/fields.py 40
 clean.file-lines src/cakeunbake/guard/lint.py 198
 clean.file-lines src/cakeunbake/guard/spec.py 372
 clean.file-lines src/cakeunbake/phase1/report.py 418

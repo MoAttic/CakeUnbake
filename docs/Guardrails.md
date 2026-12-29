@@ -29,9 +29,10 @@ Grading has no extra progress bar. A function is exact only when its bytes match
 A pad is a field not found yet, whatever name it takes. The rule `structure.header-pad-struct` reads each field of a header struct outside `lib/`.
 
 - An array or scalar MUST NOT be named `pad`, `padding`, `gap`, `unk`, `unknown`, `unused`, `unread`, `reserved`, `dummy`, `spacer` or `filler`. Letter case, a prefix such as `m_`, an offset (`unused_1C`) and a storage word (`reservedWord`) change nothing.
+- A place beside another field (`padBeforeValue`, `gapAfterMode`) names no field, for an array and a scalar alike.
 - An array MUST NOT end in a pad word (`slotPadding`) or take a `sizeof` arithmetic size.
-- A name that says what the field holds is clean: `reservedCount`, `unreadMessages`, `padIndex`. So is a struct or a typed pointer named `pad`, `gap`, `dummy`, `spacer` or `filler`, such as a controller pad.
-- A byte array that no code reads MUST list the functions that touch its bytes, such as a whole struct copy. Write `@readers Player_Save, Player_Load` in the comment on its line or right above it.
+- A name that says what the field holds is no pad by name: `reservedCount`, `unreadMessages`, `padIndex`. So is a struct or a typed pointer named `pad`, `gap`, `dummy`, `spacer` or `filler`, such as a controller pad.
+- A byte array that no code reads, and a scalar number or `void *` whose first word is a pad word (`padValue`, `reservedState`), MUST list the functions that touch its bytes, such as a whole struct copy. Write `@readers Player_Save, Player_Load` in the comment on its line or right above it.
 - Each listed reader MUST be a function of the tree, and its body MUST name the field or its struct.
 - The reader check starts when no unit is unmapped and no `INCLUDE_ASM` is left, since a reader may be assembly until then. It skips a union, a struct no code uses and a struct whose values the source writes out.
 - `@readers` MUST NOT excuse a pad name. Rename the field.

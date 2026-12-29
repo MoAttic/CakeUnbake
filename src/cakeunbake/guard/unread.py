@@ -22,8 +22,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from cakeunbake.guard.fields import DIRECTIVE, Member, Readers, blank, field_note, members, struct_defs
+from cakeunbake.guard.fields import DIRECTIVE, Readers, blank, field_note, members, struct_defs
 from cakeunbake.guard.layout import Layouts, Unproven
+from cakeunbake.guard.padnames import Member
 from cakeunbake.guard.romcheck import Roms
 from cakeunbake.guard.source import Definition, definitions, line_of, strip
 from cakeunbake.project import Project

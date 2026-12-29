@@ -15,8 +15,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, hides_pad, members, struct_defs
+from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, members, struct_defs
 from cakeunbake.guard.hardware import hardware_defines
+from cakeunbake.guard.padnames import hides_pad
 from cakeunbake.guard.shadow import Define, Source, shadowed
 from cakeunbake.guard.source import closing_brace, definitions, in_library, line_of, strip
 from cakeunbake.guard.unread import Slots
@@ -367,11 +368,10 @@ def header_pad_hits(text: str) -> list[Hit]:
 
 
 def unread_field_hits(text: str, readers: Readers) -> list[Hit]:
-    """`structure.header-pad-struct`: a byte array of a header struct that no code of the tree reads.
+    """`structure.header-pad-struct`: a byte array or a pad worded scalar of a header struct that no code reads.
 
-    The original reads it no more than the tree does, so its name is a guess and it may be a pad. Its own comment
-    lists the functions that do touch those bytes, such as a whole struct copy: `@readers Player_Save, Player_Load`.
-    A field that `header_pad_hits` already reports is not reported twice.
+    The original reads it no more than the tree does, so it may be a pad. Its own comment lists the functions that do
+    touch those bytes, as in `@readers Player_Save`. A field that `header_pad_hits` reports is not reported twice.
     """
     code = strip(text)
     known = {h.line for h in header_pad_hits(text)}
