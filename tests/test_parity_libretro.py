@@ -62,6 +62,9 @@ class FakeCore:
         assert self.ask(libretro.GET_VARIABLE_UPDATE, flag)
         assert not flag.value
         assert not self.ask(99, flag)
+        logger = ctypes.c_void_p()
+        assert self.ask(libretro.GET_LOG_INTERFACE, logger)
+        ctypes.cast(logger, libretro.LOG)(0, b"a core that never asks whether it has a logger")
 
     def do_load_game(self, game: SimpleNamespace) -> bool:
         assert ctypes.string_at(game._obj[1], game._obj[2]) == b"program"
@@ -106,11 +109,13 @@ class FakeCore:
         return self.ram[0] < 9
 
 
-def machine(monkeypatch: pytest.MonkeyPatch, folder: Path, core: FakeCore, option: str = "renderer") -> Machine:
+def machine(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, core: FakeCore, option: str = "renderer", value: str = "software"
+) -> Machine:
     monkeypatch.setattr(ctypes, "CDLL", lambda path: core)
     program = folder / "program"
     program.write_bytes(b"program")
-    return Machine(folder / "core.so", program, {option: "software"}, folder)
+    return Machine(folder / "core.so", program, {option: value}, folder)
 
 
 def test_a_run_steps_pictures_with_input_and_shows_the_memory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -126,8 +131,10 @@ def test_a_run_steps_pictures_with_input_and_shows_the_memory(monkeypatch: pytes
     assert bytes(console.memory()[:2]) == bytes((4, 0))
     console.restore(state)
     assert console.memory()[0] == 3
-    with pytest.raises(ParityError, match="refuses the saved state"):
-        console.restore(bytes((9,) * 8))
+    another = machine(monkeypatch, tmp_path, FakeCore(libretro.RGB565), value="other").save()
+    for refused in (state[:-8] + bytes((9,) * 8), another, b""):
+        with pytest.raises(ParityError, match="refuses the saved state"):
+            console.restore(refused)
 
 
 @pytest.mark.parametrize(

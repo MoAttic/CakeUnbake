@@ -8,6 +8,7 @@ graphics context is refused: a software renderer draws the same picture on every
 from __future__ import annotations
 
 import ctypes
+import hashlib
 from collections.abc import Collection, Mapping
 from pathlib import Path
 
@@ -20,7 +21,7 @@ BYTE, RED_AT, GREEN_AT = 8, 11, 5
 FIVE, SIX = 31, 63  # the most a channel of that many bits holds
 XRGB8888, RGB565 = 1, 2
 GET_CAN_DUPE, SET_HW_RENDER, GET_VARIABLE, GET_VARIABLE_UPDATE = 3, 14, 15, 17
-SET_PIXEL_FORMAT = 10
+SET_PIXEL_FORMAT, GET_LOG_INTERFACE = 10, 27
 FOLDERS = (9, 31)  # the system folder and the save folder
 
 ENVIRONMENT = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint, ctypes.c_void_p)
@@ -28,6 +29,7 @@ VIDEO = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ct
 SAMPLE = ctypes.CFUNCTYPE(None, ctypes.c_int16, ctypes.c_int16)
 BATCH = ctypes.CFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t)
 POLL = ctypes.CFUNCTYPE(None)
+LOG = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_char_p)
 STATE = ctypes.CFUNCTYPE(ctypes.c_int16, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint)
 
 
@@ -77,6 +79,7 @@ class Machine:
         if not self._library.retro_load_game(ctypes.byref(self._game)):
             raise ParityError(f"the core {core.name} refuses the program {program.name}")
         self._library.retro_set_controller_port_device(0, JOYPAD)
+        self._identity = hashlib.sha256(repr((self.version, sorted(options.items()))).encode() + data).digest()
 
     def _hold_callbacks(self) -> None:
         """Hand the core its callbacks and keep them, for it calls them as long as it runs."""
@@ -88,6 +91,7 @@ class Machine:
             "input_poll": POLL(lambda: None),
             "input_state": STATE(self._input),
         }
+        self._log = LOG(lambda level, text: None)  # a core may call its logger without asking whether it has one
         for name, callback in self._callbacks.items():
             getattr(self._library, f"retro_set_{name}")(callback)
 
@@ -102,6 +106,8 @@ class Machine:
             return self._pixels in (XRGB8888, RGB565)
         if command in (GET_CAN_DUPE, GET_VARIABLE_UPDATE):
             ctypes.c_bool.from_address(data).value = command == GET_CAN_DUPE
+        elif command == GET_LOG_INTERFACE:
+            ctypes.c_void_p.from_address(data).value = ctypes.cast(self._log, ctypes.c_void_p).value
         elif command in FOLDERS:
             ctypes.c_char_p.from_address(data).value = self._folder
         else:
@@ -160,17 +166,21 @@ class Machine:
         return Picture(*size, rgba_of(raw, size, pitch, self._pixels))
 
     def save(self) -> bytes:
-        """The whole state of the console."""
+        """The whole state of the console, behind the digest of its core, its options and its program."""
         size = self._library.retro_serialize_size
         size.restype = ctypes.c_size_t
         buffer = ctypes.create_string_buffer(size())
         self._library.retro_serialize.restype = ctypes.c_bool
         if not self._library.retro_serialize(buffer, ctypes.c_size_t(len(buffer))):
             raise ParityError("the core cannot save its state")
-        return buffer.raw
+        return self._identity + buffer.raw
 
-    def restore(self, state: bytes) -> None:
-        """Put a saved state back."""
+    def restore(self, saved: bytes) -> None:
+        """Put a saved state back.
+
+        One of another program is refused here, for some cores say yes to it and change nothing.
+        """
         self._library.retro_unserialize.restype = ctypes.c_bool
-        if not self._library.retro_unserialize(state, ctypes.c_size_t(len(state))):
+        state = saved.removeprefix(self._identity)
+        if state == saved or not self._library.retro_unserialize(state, ctypes.c_size_t(len(state))):
             raise ParityError("the core refuses the saved state")
