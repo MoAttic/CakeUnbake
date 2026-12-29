@@ -41,6 +41,7 @@ select = [
 ignore = [
     "D105",    # a dunder method has the meaning Python gives it
     "D107",    # the docstring of the class covers __init__
+    "S603",    # it marks every call that starts a program. S602, S604 and S605 still refuse a shell
     "PLR2004", # clean.magic-number of the self guard reads every number, not only a compared one
 ]
 
@@ -91,6 +92,7 @@ files = [
     "conftest.py",
     "tests",
     "src",
+    "tools/self_guard",
     "plugins/consoles/n64/src",
     "plugins/consoles/n64/tests",
     "plugins/consoles/ps2/src",

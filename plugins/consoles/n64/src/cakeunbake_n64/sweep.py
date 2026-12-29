@@ -44,7 +44,7 @@ class _Digests:
                 self.seen[path] = old[3]
             else:
                 try:
-                    self.seen[path] = hashlib.sha1(Path(path).read_bytes()).hexdigest()
+                    self.seen[path] = hashlib.sha1(Path(path).read_bytes(), usedforsecurity=False).hexdigest()
                 except OSError:
                     self.seen[path] = "-"
             self.known[path] = [*fp, self.seen[path]]
@@ -52,7 +52,7 @@ class _Digests:
 
     def key(self, paths: list[str]) -> str:
         """One digest over the digests of these files."""
-        return hashlib.sha1(" ".join(self.digest(p) for p in paths).encode()).hexdigest()
+        return hashlib.sha1(" ".join(self.digest(p) for p in paths).encode(), usedforsecurity=False).hexdigest()
 
 
 def _dependencies(stamp: str) -> list[str] | None:
@@ -70,6 +70,7 @@ def _stamp_key(stamp: str, digests: _Digests) -> str | None:
     return None if deps is None else digests.key(deps)
 
 
+# @PersistentWrite: the next sweep starts from this state
 def _save_json(path: str, doc: Any) -> None:
     tmp = f"{path}.{os.getpid()}"
     Path(tmp).write_text(json.dumps(doc), encoding="utf-8")
@@ -85,6 +86,7 @@ def _load_json(path: str) -> dict[str, Any]:
     return found
 
 
+# @PersistentWrite: the next sweep reads the log of inputs
 def record(build: str, path: str, extracted: list[str]) -> None:
     """Append the inputs' key of a stamp (`.i.ok`) or an object to the log the next sweep folds in."""
     digests = _Digests()
@@ -114,7 +116,7 @@ class _Sweep:
         self.versions = set(versions)
         rules = rules_text(build)
         self.asm = parse_rules(rules)
-        self.signature = [sorted(self.versions), hashlib.sha1(rules.encode()).hexdigest()]
+        self.signature = [sorted(self.versions), hashlib.sha1(rules.encode(), usedforsecurity=False).hexdigest()]
         self.state_path = build + "/.inputs.json"
         self.cache_path = build + "/.dep-stat.json"
         self.log_path = build + "/.inputs.log"
@@ -207,6 +209,7 @@ class _Sweep:
         else:
             self.state[path] = [when, key]
 
+    # @PersistentWrite: the log is set aside so a stopped sweep can finish it
     def walk(self) -> None:
         self.digests.known.clear()
         self.digests.known.update(self.cache.get("files", {}) if self.cache.get("sig") == self.signature else {})

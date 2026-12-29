@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import struct
 from pathlib import Path
 
@@ -53,7 +52,8 @@ def test_textcut_moves_the_tail_and_its_symbols_to_a_new_section() -> None:
     )
     out = objects.textcut(raw, "x.o", ["foo:16:bar"])
     elf = Elf.parse(out)
-    assert section_of(out, ".text.foo").size == 16 and section_of(out, ".text.bar").size == 16
+    assert section_of(out, ".text.foo").size == 16
+    assert section_of(out, ".text.bar").size == 16
     found = {s.name: s for s in elf.symbols()}
     assert (found["fn_a"].section, found["fn_a"].value) == (".text.foo", 0)
     assert (found["fn_b"].section, found["fn_b"].value) == (".text.bar", 4)
@@ -100,20 +100,24 @@ def short() -> bytes:
 def test_nm_pick_takes_a_draft_of_the_same_shape(tmp_path: Path) -> None:
     matching = obj(words=[1, 2, 3, 4])
     verdict, out = pick(tmp_path, obj(words=[5, 6, 7, 8]), matching)
-    assert verdict.startswith("draft ") and out.read_bytes() == obj(words=[5, 6, 7, 8])
+    assert verdict.startswith("draft ")
+    assert out.read_bytes() == obj(words=[5, 6, 7, 8])
     verdict, out = pick(tmp_path, matching, matching)
-    assert verdict.startswith("same ") and out.read_bytes() == matching
+    assert verdict.startswith("same ")
+    assert out.read_bytes() == matching
 
 
 def test_nm_pick_leaves_out_a_draft_that_grows_or_names_a_new_symbol(tmp_path: Path) -> None:
     matching = obj(16)
     verdict, out = pick(tmp_path, obj(32), matching)
-    assert verdict.startswith("left-out .text:16->32") and out.read_bytes() == matching
+    assert verdict.startswith("left-out .text:16->32")
+    assert out.read_bytes() == matching
     stranger = obj(
         16, symbols=[FN, synth.Sym("extra", 0, 0, 1, 0, "UND")], relocations=[synth.Rel(".text", 0, 4, "extra")]
     )
     verdict, out = pick(tmp_path, stranger, matching)
-    assert verdict.startswith("left-out undefined extra") and out.read_bytes() == matching
+    assert verdict.startswith("left-out undefined extra")
+    assert out.read_bytes() == matching
 
 
 def test_nm_pick_pads_a_shorter_draft_through_the_linker(tmp_path: Path) -> None:
@@ -121,11 +125,18 @@ def test_nm_pick_pads_a_shorter_draft_through_the_linker(tmp_path: Path) -> None
         tmp_path / "ld", "import shutil, sys\nshutil.copyfile(sys.argv[-1], sys.argv[sys.argv.index('-o') + 1])\n"
     )
     verdict, out = pick(tmp_path, short(), obj(16), ld)
-    assert verdict.startswith("draft-padded 8 bytes, ") and out.exists()
-
-
-@pytest.mark.skipif(shutil.which("mips-linux-gnu-ld") is None, reason="needs the MIPS GNU linker")
-def test_nm_pick_pads_a_shorter_draft_with_the_real_linker(tmp_path: Path) -> None:
-    verdict, out = pick(tmp_path, short(), obj(16), "mips-linux-gnu-ld")
     assert verdict.startswith("draft-padded 8 bytes, ")
-    assert section_of(out.read_bytes(), ".text").size == 16
+    assert out.exists()
+
+
+def test_nm_pick_asks_the_linker_to_fill_the_text_to_the_size_of_the_image(tmp_path: Path) -> None:
+    log = tmp_path / "log"
+    script = (
+        "import pathlib, shutil, sys\nflags = sys.argv[1:]\n"
+        "text = pathlib.Path(flags[flags.index('-T') + 1]).read_text()\n"
+        f"pathlib.Path({str(log)!r}).write_text(flags[0] + ' ' + text)\n"
+        "shutil.copyfile(flags[-1], flags[flags.index('-o') + 1])\n"
+    )
+    verdict, _ = pick(tmp_path, short(), obj(16), tool(tmp_path / "ld", script))
+    assert verdict.startswith("draft-padded 8 bytes, ")
+    assert log.read_text() == "-r SECTIONS { .text : { *(.text) . = 16; } }\n"

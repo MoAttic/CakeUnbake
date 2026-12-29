@@ -227,7 +227,8 @@ class _Splitter:
 
     def _block_key(self, body: list[str]) -> str | None:
         """A block is named as the image names it: its first source label, else the pool of the function it sits in
-        (strings before the first function: that one's)."""
+        (strings before the first function: that one's).
+        """
         label = next((m.group(1) for m in map(LABEL.match, body) if m), None)
         if label or not self.names:
             return label

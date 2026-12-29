@@ -16,6 +16,7 @@ def cell(value: object) -> str:
     return escape(str(value))
 
 
+# @PersistentWrite: the tables are the state that one phase hands to the next
 def write(path: Path, columns: Sequence[str], rows: Iterable[Sequence[object] | Mapping[str, object]]) -> int:
     """Write a table. A row is a sequence in column order or a mapping by column name. Returns the row count."""
     path.parent.mkdir(parents=True, exist_ok=True)

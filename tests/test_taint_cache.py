@@ -46,7 +46,8 @@ def test_cached_result_equals_uncached_for_every_source(tmp_path: Path) -> None:
     plain = {n: clean_taints(tmp_path, n) for n in names}
     for _ in range(2):
         assert {n: clean_taints(tmp_path, n, None, cache) for n in names} == plain
-    assert plain[names[0]]["UsesPadded"] and plain[names[0]]["UsesHolder"]
+    assert plain[names[0]]["UsesPadded"]
+    assert plain[names[0]]["UsesHolder"]
     assert "Clean" not in plain[names[0]]
     assert "UsesWhole" not in plain[names[0]]
     assert list(plain[names[0]]["Both"]) == list(clean_taints(tmp_path, names[0], None, cache)["Both"])

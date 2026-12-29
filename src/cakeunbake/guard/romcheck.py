@@ -62,7 +62,7 @@ class Roms:
         if not version.dump.is_file():
             raise Unproven(f"{version.name}: the dump is not here, so no ROM can be checked")
         data = version.dump.read_bytes()
-        if version.hash and hashlib.sha1(data).hexdigest() != version.hash:
+        if version.hash and hashlib.sha1(data, usedforsecurity=False).hexdigest() != version.hash:
             raise Unproven(f"{version.name}: the dump does not have its hash")
         folder = self._project.version_dir(version.name)
         units = [u for u in read_units(folder) if u.kind == "code"]

@@ -47,6 +47,7 @@ def decoded_spans(table: dict[str, Any], version: str, size: int, where: Path) -
     return spans
 
 
+# @PersistentWrite: the report reads the decoded blobs
 def write_decoded(project: Project, plugin: ConsolePlugin, version: Version, table_path: Path) -> str:
     """Write the decoded spans of one version beside its build tables and say what they cover."""
     if not version.dump.is_file():

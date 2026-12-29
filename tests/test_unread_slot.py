@@ -80,7 +80,7 @@ def make(
         rom[at : at + 4 * len(words)] = b"".join(w.to_bytes(4, "big") for w in words)
     tree.dump.write_bytes(bytes(rom))
     config = root / "cakeunbake.toml"
-    config.write_text(config.read_text().replace(tree.digest, hashlib.sha1(rom).hexdigest()))
+    config.write_text(config.read_text().replace(tree.digest, hashlib.sha1(rom, usedforsecurity=False).hexdigest()))
     return root
 
 
@@ -101,7 +101,8 @@ def refused(root: Path, why: str) -> None:
 
 def test_a_proven_slot_is_no_finding_and_keeps_its_function_exact(graded_tree: Tree) -> None:
     root = make(graded_tree)
-    assert findings(root) == [] and dirty(root) == {}
+    assert findings(root) == []
+    assert dirty(root) == {}
     project = load(root)
     rows = [{"name": "PlayerUpdate", "source": SOURCE, "state": "exact"}]
     assert grade(project, rows, guard.tree_cache(project))[0]["state"] == "exact"
@@ -109,7 +110,8 @@ def test_a_proven_slot_is_no_finding_and_keeps_its_function_exact(graded_tree: T
 
 def test_an_untagged_slot_stays_a_finding(graded_tree: Tree) -> None:
     root = make(graded_tree, HEADER_TEXT.replace(" /* @unread */", ""))
-    assert len(findings(root)) == 1 and "@unread" not in findings(root)[0]
+    assert len(findings(root)) == 1
+    assert "@unread" not in findings(root)[0]
     assert dirty(root) == {"PlayerUpdate": [PAD_RULE]}
 
 

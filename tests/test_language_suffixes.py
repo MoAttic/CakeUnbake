@@ -19,16 +19,16 @@ class Quill(LanguagePlugin):
 
     name = "quill"
     title = "Quill"
-    suffixes = (".qc", ".qh")
-    headers = (".qh",)
+    suffixes: tuple[str, ...] = (".qc", ".qh")
+    headers: tuple[str, ...] = (".qh",)
     dialect = "c"
 
 
 class QuillPlus(LanguagePlugin):
     name = "quillpp"
     title = "Quill++"
-    suffixes = (".qpp", ".qhh")
-    headers = (".qhh",)
+    suffixes: tuple[str, ...] = (".qpp", ".qhh")
+    headers: tuple[str, ...] = (".qhh",)
     dialect = "c++"
 
 

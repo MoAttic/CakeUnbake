@@ -120,7 +120,8 @@ def test_stamp_sweep_drops_an_object_made_from_other_extracted_bytes(
     assert sweep.stamp_sweep("build", ["us"]) == 0
     extracted.write_text("two two")
     assert sweep.stamp_sweep("build", ["us"]) == 1
-    assert not Path("build/us/x.o").exists() and stamp.exists()
+    assert not Path("build/us/x.o").exists()
+    assert stamp.exists()
 
 
 def test_preprocess_settles_the_text_beside_its_stamp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,15 +134,24 @@ def test_preprocess_settles_the_text_beside_its_stamp(tmp_path: Path, monkeypatc
     Path("x.c").write_text("int a;\n")
     assert preprocess.preprocess("build", stamp, "-O2", "", cpp, ["int a;"]) == 0
     text_path = Path("build/us/x.i")
-    assert text_path.read_text() == "int a;\n" and Path(stamp + ".flags").read_text() == "-O2\n"
+    assert text_path.read_text() == "int a;\n"
+    assert Path(stamp + ".flags").read_text() == "-O2\n"
     assert "x.i.ok" in Path("build/.inputs.log").read_text()
     os.utime(text_path, ns=(OLD, OLD))
     assert preprocess.preprocess("build", stamp, "-O2", key, cpp, ["int   b;"]) == 0
-    assert text_path.read_text() == "int   b;\n" and text_path.stat().st_mtime_ns == OLD
+    assert text_path.read_text() == "int   b;\n"
+    assert text_path.stat().st_mtime_ns == OLD
     assert preprocess.preprocess("build", stamp, "-O2", key, cpp, ["long d e;"]) == 0
-    assert text_path.read_text() == "long d e;\n" and text_path.stat().st_mtime_ns != OLD
+    assert text_path.read_text() == "long d e;\n"
+    assert text_path.stat().st_mtime_ns != OLD
     os.utime(text_path, ns=(OLD, OLD))
     assert preprocess.preprocess("build", stamp, "-O2", "", cpp, ["int d;"]) == 0
     assert text_path.stat().st_mtime_ns != OLD
+
+
+def test_preprocess_hands_on_the_status_of_a_tool_that_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
     failing = tool(tmp_path / "bad", "import sys\nsys.exit(3)\n")
-    assert preprocess.preprocess("build", stamp, "-O2", "", failing, []) == 3
+    Path("build/us").mkdir(parents=True)
+    Path("build/us/x.d").write_text("build/us/x.i: x.c\n")
+    assert preprocess.preprocess("build", "build/us/x.i.ok", "-O2", "", failing, []) == 3

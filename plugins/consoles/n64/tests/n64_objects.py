@@ -25,7 +25,7 @@ fixed = 0x80000118; // absolute:true segment:main
 
 def tool(path: Path, body: str) -> str:
     """A small executable script that stands in for an external tool."""
-    path.write_text(f"#!{sys.executable}\n{body}", encoding="utf-8")
+    path.write_text(f"#!{sys.executable} -IS\n{body}", encoding="utf-8")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
     return str(path)
 

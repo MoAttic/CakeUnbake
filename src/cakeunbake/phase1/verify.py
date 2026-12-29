@@ -25,6 +25,7 @@ class Verdict:
         return f"verify {self.version}: {self.image} {self.algorithm} {self.built} {state} {self.expected}"
 
 
+# @PersistentWrite: the report reads the verdict
 def verify_version(plugin: ConsolePlugin, version: Version, program: Program, image: Path) -> Verdict:
     if not image.is_file():
         raise FileNotFoundError(f"{image} is not built: run cakeunbake build")

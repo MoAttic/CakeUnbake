@@ -27,6 +27,7 @@ def _named_files(source: str, asm_root: str, version: str) -> list[str]:
     return [path for path in files if os.path.exists(path)]
 
 
+# @PersistentWrite: make reads the rules in its next run
 def asm_deps(asm_root: str, build: str, sources: list[str], out: str, versions: list[str]) -> int:
     """Write the make rules that tie each object to the extracted files its source names. Returns the rule count."""
     walked = sorted(w for top in sources for w in os.walk(top))

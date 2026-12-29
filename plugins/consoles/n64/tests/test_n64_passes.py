@@ -20,12 +20,15 @@ def run(*argv: str) -> int:
     return main(["n64", *argv])
 
 
-def test_every_pass_is_a_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
-    for row in PASSES:
-        with pytest.raises(SystemExit) as stop:
-            run(row.name, "--help")
-        assert stop.value.code == 0
-    capsys.readouterr()
+@pytest.mark.parametrize("name", [row.name for row in PASSES])
+def test_every_pass_is_a_subcommand(name: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stop:
+        run(name, "--help")
+    assert stop.value.code == 0
+    assert name in capsys.readouterr().out
+
+
+def test_each_pass_has_a_name_of_its_own() -> None:
     assert len({row.name for row in PASSES}) == len(PASSES) == 13
 
 

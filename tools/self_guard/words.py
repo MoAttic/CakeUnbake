@@ -24,7 +24,7 @@ def marker_findings(files: list[TextFile], markers: tuple[str, ...]) -> list[Fin
 
 def _messages(file: PythonFile, calls: tuple[str, ...]) -> Iterator[ast.Constant]:
     """The texts inside a `raise` and inside each call the config names."""
-    for node in ast.walk(file.tree):
+    for node in file.nodes:
         is_message_call = isinstance(node, ast.Call) and dotted(node.func).rpartition(".")[2] in calls
         if isinstance(node, ast.Raise) or is_message_call:
             for one in ast.walk(node):

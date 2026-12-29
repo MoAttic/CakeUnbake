@@ -64,6 +64,7 @@ def _toml_value(value: Any) -> str:
     return f'"{text}"'
 
 
+# @PersistentWrite: the recipe is a tracked file of the tree
 def append(path: Path, step: Step) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = ["", "[[step]]", f'op = "{step.op}"', *(f"{k} = {_toml_value(v)}" for k, v in step.fields.items())]
@@ -174,6 +175,7 @@ def _guard_name(header: str) -> str:
     return re.sub(r"[^A-Za-z0-9]", "_", os.path.basename(header)).upper()
 
 
+# @PersistentWrite: a step changes the tracked sources of the tree
 def apply(project: Project, step: Step) -> list[Path]:
     """Apply one pending step. Returns the files it wrote."""
     touched: list[Path] = []
@@ -237,6 +239,7 @@ def apply(project: Project, step: Step) -> list[Path]:
     return touched
 
 
+# @PersistentWrite: a step moves the tracked sources of the tree
 def _move_files(project: Project, old_stem: str, new_stem: str) -> list[Path]:
     touched: list[Path] = []
     moves: list[tuple[Path, Path]] = []

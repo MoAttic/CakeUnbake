@@ -94,7 +94,7 @@ def feature_findings(files: list[PythonFile], lexicon: Lexicon) -> list[Finding]
     out: list[Finding] = []
     for file in files:
         found = {file.path: 1}
-        for node in ast.walk(file.tree):
+        for node in file.nodes:
             if id(node) not in file.docstrings:
                 found |= {word: getattr(node, "lineno", 1) for word in _words(node) if word not in found}
         for word, line in found.items():

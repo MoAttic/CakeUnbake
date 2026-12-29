@@ -25,7 +25,7 @@ class Use(NamedTuple):
 
 
 def _uses(file: PythonFile) -> Iterator[Use]:
-    for node in ast.walk(file.tree):
+    for node in file.nodes:
         if isinstance(node, ast.Attribute) and (chain := dotted(node)):
             yield Use(chain.partition(".")[0], node.attr, node.lineno)
         elif isinstance(node, ast.Import):

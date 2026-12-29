@@ -99,8 +99,7 @@ class _Owner:
 
 
 def _unit_name(obj: str, strip: str) -> str:
-    name = obj.removeprefix(strip).removesuffix(".o")
-    return name
+    return obj.removeprefix(strip).removesuffix(".o")
 
 
 def _region_of(regions: list[Region], address: int) -> Region | None:
@@ -220,6 +219,7 @@ def read_linked(project: Project, plugin: ConsolePlugin, version: Version, progr
     return Linked(units, symbols, rows, runs(exact, 0), verdict)
 
 
+# @PersistentWrite: the report and the later phases read these tables
 def write_linked(project: Project, version: Version, linked: Linked) -> list[str]:
     """Write the tracked map and what the build measured, as the report reads them without the ELF."""
     folder = project.version_dir(version.name)

@@ -125,4 +125,5 @@ def test_the_report_counts_the_reached_function_fuzzy_and_exact_again_without_th
         functions = json.loads((graded_tree.root / "progress.json").read_text())["carts"][0]["functions"]
         assert (functions["exact"], functions["fuzzy"]) == (exact, fuzzy)
         percent = json.loads((graded_tree.root / "docs" / "Artifacts" / "map-us.json").read_text())["fns"][0][3]
-        assert (percent == 100.0) is (exact == 1) and percent >= 99.0
+        assert (percent == 100.0) is (exact == 1)
+        assert percent >= 99.0

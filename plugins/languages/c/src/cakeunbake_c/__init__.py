@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import override
 
 from cakeunbake.language import LanguagePlugin
 from cakeunbake.plugin import ConsolePlugin, PluginError
@@ -14,9 +15,10 @@ class CLanguage(LanguagePlugin):
     name = "c"
     title = "C"
     dialect = "c"
-    suffixes = (".c", ".h")
-    headers = (".h",)
+    suffixes: tuple[str, ...] = (".c", ".h")
+    headers: tuple[str, ...] = (".h",)
 
+    @override
     def argv(
         self, console: ConsolePlugin, toolchain: Toolchain, source: Path, output: Path, includes: Sequence[Path]
     ) -> list[str]:

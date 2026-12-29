@@ -12,8 +12,11 @@ import pytest
 import synth
 
 from cakeunbake import tsv
+from cakeunbake.binary.elf import Elf
 from cakeunbake.cli import main
 from cakeunbake.phase1.model import FUNCTION_COLUMNS, Symbol, Unit, write_symbols, write_units
+
+pytest_plugins = ["self_guard.cpu_gate"]
 
 README = """# Synthetic
 
@@ -138,7 +141,7 @@ def n64_tree(tmp_path: Path) -> Tree:
     (root / "roms").mkdir(parents=True)
     dump = root / "roms" / "us.z64"
     dump.write_bytes(rom)
-    digest = hashlib.sha1(rom).hexdigest()
+    digest = hashlib.sha1(rom, usedforsecurity=False).hexdigest()
     lines = [
         "[project]",
         'name = "Synthetic64"',
@@ -223,8 +226,6 @@ def ps2_elf() -> bytes:
         )
 
     first = synth.build_elf(spec(synth.mdebug(True, files, 0)))
-    from cakeunbake.binary.elf import Elf
-
     base = next(s.offset for s in Elf.parse(first).sections if s.name == ".mdebug")
     return synth.build_elf(spec(synth.mdebug(True, files, base)))
 
@@ -376,4 +377,6 @@ def seed_proof(tree: Tree) -> None:
     tools.mkdir(exist_ok=True)
     (tools / "own_build.py").write_text(PROOF_SCRIPT)
     with open(tree.root / "cakeunbake.toml", "a") as handle:
-        handle.write(f'\n[proof]\ncommand = ["{sys.executable}", "tools/own_build.py", "{tree.dump}", "us.z64"]\n')
+        handle.write(
+            f'\n[proof]\ncommand = ["{sys.executable}", "-IS", "tools/own_build.py", "{tree.dump}", "us.z64"]\n'
+        )

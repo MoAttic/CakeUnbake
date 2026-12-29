@@ -47,7 +47,8 @@ def run_report(project: Project, plugin: ConsolePlugin) -> list[str]:
 def prove(project: Project, plugin: ConsolePlugin) -> list[Proof]:
     """Run the tree's own rebuild (`[proof] command`) from its root, then read each version's image and judged
     functions where the tree writes them: `build/<v>/<image>` and `build/<v>/functions.tsv`.
-    Both are removed first, so a file an earlier run left behind never stands as this run's proof."""
+    Both are removed first, so a file an earlier run left behind never stands as this run's proof.
+    """
     if not project.proof:
         raise ProjectError("the project names no build: set [proof] command in cakeunbake.toml")
     outputs = [

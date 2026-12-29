@@ -66,6 +66,7 @@ def render(listing: Listing, image: bytes, start: int, end: int) -> str:
     return "\n".join(out) + "\n"
 
 
+# @PersistentWrite: the build assembles these data files
 def fill_data(data_dir: Path, rom: Path, splat: Path) -> int:
     """Rewrite each extracted data file as its image slice, every label kept at its offset.
 

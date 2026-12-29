@@ -8,7 +8,7 @@ from collections.abc import Iterator
 
 from self_guard.config import Config, Limits
 from self_guard.finding import Finding
-from self_guard.source import PythonFile, Tree, own_nodes
+from self_guard.source import PythonFile, Tree, dotted, own_nodes
 
 PLAIN_NUMBERS = (0, 1, 2, 0.5)
 JOINED = (ast.BoolOp, ast.UnaryOp, ast.Compare, ast.BinOp, ast.IfExp, ast.NamedExpr)
@@ -28,7 +28,7 @@ def boolean_findings(file: PythonFile, limits: Limits) -> list[Finding]:
     """Expressions with too many `and` or `or`, or with both."""
     out: list[Finding] = []
     seen: set[int] = set()
-    for node in ast.walk(file.tree):
+    for node in file.nodes:
         if not isinstance(node, ast.BoolOp) or id(node) in seen:
             continue
         chain = list(_operators(node))
@@ -36,7 +36,8 @@ def boolean_findings(file: PythonFile, limits: Limits) -> list[Finding]:
         ands = sum(len(one.values) - 1 for one in chain if isinstance(one.op, ast.And))
         ors = sum(len(one.values) - 1 for one in chain if isinstance(one.op, ast.Or))
         too_long = max(ands, ors) > limits.boolean_operators
-        if too_long or (ands and ors):
+        is_mixed = min(ands, ors) > 0
+        if too_long or is_mixed:
             message = f"{ands} `and` with {ors} `or` in one expression, name a bool for each part"
             out.append(Finding(file.path, node.lineno, "clean.boolean-chain", message))
     return out
@@ -58,26 +59,23 @@ def ternary_findings(file: PythonFile, limits: Limits) -> list[Finding]:
     """Statements that stack conditional expressions."""
     return [
         Finding(file.path, node.lineno, "clean.ternary", f"{total} conditional expressions in one statement")
-        for node in ast.walk(file.tree)
+        for node in file.nodes
         if isinstance(node, ast.stmt) and (total := _statement_ternaries(node)) > limits.ternaries
     ]
 
 
-def _string_parts(tree: ast.Module) -> set[int]:
+def _string_parts(file: PythonFile) -> set[int]:
     """The `id` of each piece of an f-string and of each string in a type annotation of `Literal`."""
-    out: set[int] = set()
-    for node in ast.walk(tree):
-        pieces = isinstance(node, ast.JoinedStr)
-        if pieces or (isinstance(node, ast.Subscript) and ast.unparse(node.value).endswith("Literal")):
-            out |= {id(child) for child in ast.walk(node) if isinstance(child, ast.Constant)}
-    return out
+    texts = [node for node in file.nodes if isinstance(node, ast.JoinedStr)]
+    types = [node for node in file.nodes if isinstance(node, ast.Subscript) and dotted(node.value).endswith("Literal")]
+    return {id(child) for node in (*texts, *types) for child in ast.walk(node)}
 
 
 def literal_findings(file: PythonFile, limits: Limits) -> list[Finding]:
     """Strings a file writes too often. The amount is each copy past the limit."""
     places: dict[str, list[int]] = defaultdict(list)
-    skipped = file.docstrings | _string_parts(file.tree)
-    for node in ast.walk(file.tree):
+    skipped = file.docstrings | _string_parts(file)
+    for node in file.nodes:
         if not isinstance(node, ast.Constant) or not isinstance(node.value, str) or id(node) in skipped:
             continue
         if len(node.value) >= limits.literal_length:
@@ -106,7 +104,7 @@ def number_findings(file: PythonFile) -> list[Finding]:
             if not isinstance(node, ast.Constant) or type(node.value) not in (int, float):
                 continue
             if id(node) not in named and node.value not in PLAIN_NUMBERS:
-                message = f"{node.value} has no name, write a constant of the module"
+                message = f"{node.value!r} has no name, write a constant of the module"
                 out.append(Finding(file.path, node.lineno, "clean.magic-number", message))
     return out
 

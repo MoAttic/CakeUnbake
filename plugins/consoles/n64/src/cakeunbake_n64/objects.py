@@ -191,6 +191,7 @@ def _keeps_size(draft: Facts, matching: Facts) -> bool:
     return others[0] == others[1] and draft.sizes.get(".text", 0) <= matching.sizes.get(".text", 0)
 
 
+# @PersistentWrite: the linker takes the object, and the verdict stays beside it
 def nm_pick(raw: str, matching: str, out: str, ld: str) -> str:
     """Pick the object a unit links as: the draft `raw` or the `matching` one, and write it to `out`.
 

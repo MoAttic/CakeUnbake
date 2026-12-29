@@ -31,11 +31,13 @@ class Pass:
     arguments: tuple[Argument, ...]
 
 
+# @PersistentWrite: the pass rewrites an assembly file of the build
 def _edit_text(path: str, change: Callable[[str], str], out: str = "") -> None:
     content = change(Path(path).read_text(encoding="utf-8"))
     Path(out or path).write_text(content, encoding="utf-8")
 
 
+# @PersistentWrite: the pass rewrites an object of the build
 def _edit_object(path: str, change: Callable[[bytes, str], bytes]) -> None:
     target = Path(path)
     target.write_bytes(change(target.read_bytes(), path))

@@ -18,7 +18,7 @@ from self_guard.finding import Finding
 from self_guard.source import Function, PythonFile, Tree, dotted, has_docstring, own_nodes
 
 ENVIRONMENT = frozenset({"environ", "environb", "getenv", "getenvb"})
-NOTE = re.compile(r"@PersistentWrite\b(?::[ \t]*(?P<reason>\w.*))?")
+NOTE = re.compile(r"(?<!`)@PersistentWrite\b(?::[ \t]*(?P<reason>\w.*))?")
 METHOD_WRITE = re.compile(r"write_(?:text|bytes)|mkdir|touch|rename|(?:sym|hard)link_to")
 FUNCTION_WRITE = re.compile(
     r"os\.(?:renames?|replace|makedirs|mkdir|link|symlink|truncate|mkfifo|mknod)"
@@ -33,7 +33,7 @@ BUILTIN_OPEN = ("open", "io.open")
 def environment_findings(file: PythonFile, rule: str) -> list[Finding]:
     """Every read of the process environment."""
     out: list[Finding] = []
-    for node in ast.walk(file.tree):
+    for node in file.nodes:
         names: set[str] = set()
         if isinstance(node, ast.Attribute) and dotted(node).startswith("os."):
             names = {node.attr}
@@ -132,7 +132,7 @@ class Notes:
     def reasons(self) -> dict[int, str]:
         """The reason of each note by its line, in comments and docstrings."""
         texts = dict(self.file.comments)
-        for node in ast.walk(self.file.tree):
+        for node in self.file.nodes:
             if isinstance(node, ast.Constant) and id(node) in self.file.docstrings:
                 texts |= {line: self.file.lines[line - 1] for line in _span(node)}
         marked = ((line, NOTE.search(text)) for line, text in texts.items())

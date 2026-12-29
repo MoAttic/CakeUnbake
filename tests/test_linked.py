@@ -128,7 +128,9 @@ def test_linked_writes_the_tables_the_build_would_have_measured(n64_tree: Tree) 
         [N64_DATA_BASE, N64_DATA_BASE + 0x30]
     ]
     verdict = json.loads((root / "build" / "us" / "verify.json").read_text())
-    assert verdict["match"] is True and verdict["image"] == "us.z64" and verdict["built"] == n64_tree.digest
+    assert verdict["match"] is True
+    assert verdict["image"] == "us.z64"
+    assert verdict["built"] == n64_tree.digest
 
 
 def test_report_reads_the_elf_and_map_without_any_tables(n64_tree: Tree) -> None:
@@ -139,7 +141,8 @@ def test_report_reads_the_elf_and_map_without_any_tables(n64_tree: Tree) -> None
     assert entry["functions"] == {"matched": 2, "exact": 2, "fuzzy": 0, "total": 2}
     assert entry["code"]["exact"] == 44
     assert entry["data"]["exact"] == 0x30
-    assert entry["image"] == "us.z64" and entry["hash"]["match"] is True
+    assert entry["image"] == "us.z64"
+    assert entry["hash"]["match"] is True
     assert entry["units"] == {"total": 2, "unmapped": 0}
     assert not (root / "versions" / "us" / "units.tsv").exists()
     assert not (root / "build" / "us" / "functions.tsv").exists()

@@ -14,6 +14,7 @@ def _same(a: str, b: str) -> bool:
     return os.path.isfile(a) and os.path.isfile(b) and Path(a).read_bytes() == Path(b).read_bytes()
 
 
+# @PersistentWrite: the next build compares its key with this one
 def _compile_key(hdrkey: str, text: str, out: str) -> bool:
     """Run `hdrkey text > out`; False when the tool is missing or fails."""
     if not hdrkey or not os.access(hdrkey, os.X_OK):
@@ -34,6 +35,7 @@ def _key_holds(text: str, new: str, hdrkey: str) -> bool:
     return (fresh or _compile_key(hdrkey, text, key)) and _same(key + ".new", key)
 
 
+# @PersistentWrite: the compiler reads the settled text and the next build its key
 def _settle(text: str, hdrkey: str) -> None:
     """Put the text `<text>.new` where `text` is, the key beside it (`<text>.key`).
 
@@ -58,6 +60,7 @@ def _settle(text: str, hdrkey: str) -> None:
         Path(key + ".new").unlink(missing_ok=True)
 
 
+# @PersistentWrite: make compares the stamp, the flags and the text in its next run
 def preprocess(build: str, stamp: str, flags: str, hdrkey: str, preprocessor: str, args: list[str]) -> int:
     """Preprocess a unit to the text beside its `.i.ok` stamp, keeping the text's date when its compile key holds.
 

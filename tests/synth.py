@@ -6,6 +6,7 @@ Every byte here is written by these functions. No fixture holds a byte of any ga
 from __future__ import annotations
 
 import struct
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 SHF_WRITE, SHF_ALLOC, SHF_EXEC = 1, 2, 4
@@ -18,7 +19,7 @@ def jal(target: int) -> int:
 
 
 def leaf(value: int) -> list[int]:
-    """addiu v0, zero, value; jr ra; nop"""
+    """A function that returns a value: addiu v0, zero, value; jr ra; nop."""
     return [0x24020000 | (value & 0xFFFF), JR_RA, NOP]
 
 
@@ -98,23 +99,23 @@ def build_elf(spec: ElfSpec) -> bytes:
         for s in sections:
             sym_index["section:" + s.name] = len(syms)
             syms.append((0, 0, 0, 3, 0, index[s.name]))
-    ordered = sorted(spec.symbols, key=lambda s: 0 if s.bind == 0 else 1)
-    first_global = len(syms) + sum(1 for s in ordered if s.bind == 0)
-    for s in ordered:
+    ordered = sorted(spec.symbols, key=lambda one: 0 if one.bind == 0 else 1)
+    first_global = len(syms) + sum(1 for one in ordered if one.bind == 0)
+    for one in ordered:
         name_off = len(strtab)
-        strtab += s.name.encode() + b"\0"
-        shndx = {"": 0, "UND": 0, "ABS": 0xFFF1}.get(s.section, index.get(s.section, 0))
-        sym_index[s.name] = len(syms)
-        syms.append((name_off, s.value, s.size, (s.bind << 4) | s.type, 0, shndx))
-    symtab = b"".join(struct.pack(end + "IIIBBH", *s) for s in syms)
+        strtab += one.name.encode() + b"\0"
+        shndx = {"": 0, "UND": 0, "ABS": 0xFFF1}.get(one.section, index.get(one.section, 0))
+        sym_index[one.name] = len(syms)
+        syms.append((name_off, one.value, one.size, (one.bind << 4) | one.type, 0, shndx))
+    symtab = b"".join(struct.pack(end + "IIIBBH", *row) for row in syms)
     rel_sections: list[Sec] = []
     if spec.relocations:
         by_target: dict[str, list[Rel]] = {}
         for r in spec.relocations:
             by_target.setdefault(r.section, []).append(r)
         for target, rels in by_target.items():
-            body = b"".join(struct.pack(end + "II", r.offset, (sym_index[r.symbol] << 8) | r.type) for r in rels)
-            rel_sections.append(Sec(".rel" + target, type=9, data=body, entsize=8))
+            table = b"".join(struct.pack(end + "II", r.offset, (sym_index[r.symbol] << 8) | r.type) for r in rels)
+            rel_sections.append(Sec(".rel" + target, type=9, data=table, entsize=8))
     all_sections = (
         sections
         + rel_sections
@@ -139,19 +140,16 @@ def build_elf(spec: ElfSpec) -> bytes:
     anchor: tuple[int, int] | None = None
     for s in all_sections:
         size = len(s.data) if s.type != 8 else (s.size or 0)
-        while (offset + len(body)) % max(s.align, 1):
-            body.append(0)
+        body += bytes(-(offset + len(body)) % max(s.align, 1))
         if not spec.relocatable and s.flags & SHF_ALLOC and s.type != 8:
             if anchor is None:
                 anchor = (offset + len(body), s.addr)
             else:
-                while offset + len(body) - anchor[0] < s.addr - anchor[1]:
-                    body.append(0)
+                body += bytes(max(0, s.addr - anchor[1] - (offset + len(body) - anchor[0])))
         placed.append((offset + len(body), size))
         if s.type != 8:
             body += s.data
-    while (offset + len(body)) % 4:
-        body.append(0)
+    body += bytes(-(offset + len(body)) % 4)
     shoff = offset + len(body)
     headers = bytearray(40)
     for i, s in enumerate(all_sections):
@@ -208,7 +206,7 @@ def build_elf(spec: ElfSpec) -> bytes:
     return bytes(header + program_headers + body + headers)
 
 
-def mdebug(little: bool, files: list[dict[str, object]], base: int) -> bytes:
+def mdebug(little: bool, files: Sequence[Mapping[str, object]], base: int) -> bytes:
     """An .mdebug record. Each file is {name, procs: [(name, address, size)], data: [(name, address, sc)]}.
 
     `base` is the file offset the record will sit at, since a linked program keeps absolute offsets.
@@ -229,7 +227,8 @@ def mdebug(little: bool, files: list[dict[str, object]], base: int) -> bytes:
         isym_base = len(symbols)
         procs = f.get("procs", [])
         data = f.get("data", [])
-        assert isinstance(procs, list) and isinstance(data, list)
+        assert isinstance(procs, list)
+        assert isinstance(data, list)
         for pname, address, size in procs:
             iss = len(local_strings) - iss_base
             local_strings += str(pname).encode() + b"\0"

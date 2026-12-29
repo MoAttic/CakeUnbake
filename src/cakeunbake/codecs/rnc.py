@@ -81,7 +81,8 @@ class _Parser:
 
     def find(self, at: int, now: int) -> tuple[int, int]:
         """The length and distance of the match at `at`, seen while the parser stands at `now`. A length of 1 is
-        none."""
+        none.
+        """
         data = self.data
         best, far = 1, 0
         chain = self.chains.get(self._key(at))

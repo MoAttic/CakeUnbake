@@ -90,7 +90,7 @@ def _phase1(step: str) -> Handler:
             verdicts = pipeline.run_verify(project, chosen, args.version)
             _say([v.line() for v in verdicts])
             return 0 if all(v.match for v in verdicts) else 1
-        elif step == "report":
+        if step == "report":
             _say(pipeline.run_report(project, chosen))
         return 0
 

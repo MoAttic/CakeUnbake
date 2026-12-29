@@ -95,6 +95,7 @@ def hook_text(python: str) -> str:
     )
 
 
+# @PersistentWrite: git runs the hook before each push
 def install_hook(root: Path, python: str | None = None) -> Path:
     """Write the pre-push hook of a repository. A hook that is not ours is refused, never replaced."""
     if not hygiene.is_repository(root):

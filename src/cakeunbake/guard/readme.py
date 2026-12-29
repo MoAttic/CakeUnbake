@@ -34,15 +34,11 @@ from pathlib import Path
 from typing import Any
 
 from cakeunbake.guard.finding import Finding
+from cakeunbake.phase1.report import KOFI, readme_block_from_carts
 from cakeunbake.project import FILE_NAME, ProjectError, load
 
 README = "README.md"
 PROGRESS_FILE = "progress.json"
-KOFI = (
-    '<p align="center"><a href="https://ko-fi.com/moalawi"><img src="https://img.shields.io/badge/'
-    'Support%20me%20on%20Ko--fi-f57873?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi">'
-    "</a></p>"
-)
 NOTICE = re.compile(
     r"> \*\*This repository contains no game content\.\*\* You must supply a legally acquired (?:cartridge|disc) dump\."
 )
@@ -214,8 +210,6 @@ def _cart_problems(cart: dict[str, Any]) -> list[str]:
 
 def _progress_sync_findings(root: Path, text: str) -> list[Finding]:
     """`progress.json` holds sound schema 2 carts, and the README shows their figures."""
-    # The report module reads the badge from this one, so it is imported when first needed.
-    from cakeunbake.phase1.report import readme_block_from_carts
 
     def finding(path: str, message: str) -> Finding:
         return Finding("readme.progress-sync", path, message)

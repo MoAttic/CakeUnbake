@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import pkgutil
 import re
 import sys
@@ -31,15 +31,22 @@ def test_the_old_plugin_folder_and_language_map_are_gone() -> None:
     assert not (CORE / "dig" / "language.py").exists()
 
 
-def test_every_core_module_imports_with_no_concrete_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in CONCRETE:
-        monkeypatch.setitem(sys.modules, name, None)
-    for name in [one for one in sys.modules if one.partition(".")[0] == "cakeunbake"]:
-        monkeypatch.delitem(sys.modules, name)
-    core = importlib.import_module("cakeunbake")
-    found = [
-        one.name for one in pkgutil.walk_packages(core.__path__, "cakeunbake.") if one.name != "cakeunbake.__main__"
-    ]
-    assert len(found) > 20
-    for name in found:
-        assert importlib.import_module(name).__name__ == name
+MODULES = [one.name for one in pkgutil.walk_packages([str(CORE)], "cakeunbake.") if one.name != "cakeunbake.__main__"]
+
+
+def test_the_walk_finds_the_core() -> None:
+    assert len(MODULES) > 20
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_a_core_module_imports_with_no_concrete_plugin(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    for concrete in CONCRETE:
+        monkeypatch.setitem(sys.modules, concrete, None)
+    spec = importlib.util.find_spec(name)
+    assert spec is not None
+    assert spec.loader is not None
+    # The body of the module runs again, with every plugin out of reach. Its imports have a case of their own.
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    assert module.__name__ == name

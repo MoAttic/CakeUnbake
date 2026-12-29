@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import override
 
 import pytest
 from fakes import FakeConsole, FakeEntry, Zig, install
@@ -32,8 +33,10 @@ def fakes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("fakes")
 def test_the_registries_hold_only_what_is_installed() -> None:
-    assert plugin.available() == ["toy"] and language.available() == ["zig"]
-    assert plugin.load("toy").title == "Toy Box" and language.load("zig").title == "Zig"
+    assert plugin.available() == ["toy"]
+    assert language.available() == ["zig"]
+    assert plugin.load("toy").title == "Toy Box"
+    assert language.load("zig").title == "Zig"
     with pytest.raises(PluginError, match="no console named n64: the installed console plugins are toy"):
         plugin.load("n64")
     with pytest.raises(PluginError, match="no language named c: the installed language plugins are zig"):
@@ -55,7 +58,8 @@ def test_nothing_installed_fails_fast(monkeypatch: pytest.MonkeyPatch, capsys: p
     ("path", "title", "header"), [("a.zig", "Zig", False), ("A.ZI", "Zig", True), ("notes.txt", "", False)]
 )
 def test_a_path_belongs_to_the_language_that_owns_its_suffix(path: str, title: str, header: bool) -> None:
-    assert language.title_of(path) == title and language.is_header(path) is header
+    assert language.title_of(path) == title
+    assert language.is_header(path) is header
     assert language.header_suffixes() == (".zi",)
 
 
@@ -86,7 +90,7 @@ def test_a_repeated_console_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_claimed_suffix_or_name_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
     class Twin(Zig):
         name = "twin"
-        suffixes = (".ZIG",)
+        suffixes: tuple[str, ...] = (".ZIG",)
 
     install(monkeypatch, languages=[FakeEntry("twin", Twin()), ZIG])
     with pytest.raises(PluginError, match=r"suffix \.zig is claimed by both twin and zig"):
@@ -122,6 +126,7 @@ def test_an_unknown_compiler_family_fails_fast() -> None:
 @pytest.mark.usefixtures("fakes")
 def test_a_console_that_refuses_a_language_is_marked_and_cannot_build_it(monkeypatch: pytest.MonkeyPatch) -> None:
     class Picky(FakeConsole):
+        @override
         def supports_language(self, lang: LanguagePlugin) -> bool:
             return False
 
@@ -134,6 +139,8 @@ def test_a_console_that_refuses_a_language_is_marked_and_cannot_build_it(monkeyp
 def test_the_plugins_command_prints_the_matrix(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["plugins"]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "Console x Language" and lines[2].split()[-1] == "Zig"
-    assert lines[3].split()[0] == "toy" and lines[3].split()[-1] == "yes"
+    assert lines[0] == "Console x Language"
+    assert lines[2].split()[-1] == "Zig"
+    assert lines[3].split()[0] == "toy"
+    assert lines[3].split()[-1] == "yes"
     assert "  zig: Zig, suffixes .zig .zi" in lines

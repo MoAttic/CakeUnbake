@@ -60,7 +60,7 @@ def imports(file: PythonFile, module: str, known: frozenset[str]) -> Iterator[Im
     """Each import of a file. `from a import b` names `a.b` when that is a known module. A climb has an empty name."""
     typed = _typing_nodes(file.tree)
     is_package = file.path.endswith("/__init__.py")
-    for node in ast.walk(file.tree):
+    for node in file.nodes:
         if isinstance(node, ast.Import):
             yield from (Import(one.name, node.lineno, id(node) in typed) for one in node.names)
         elif isinstance(node, ast.ImportFrom):
@@ -109,50 +109,48 @@ def package_findings(tree: Tree, graph: Graph) -> list[Finding]:
     return out
 
 
-def _owners(tree: Tree, config: Config) -> tuple[dict[str, str], list[Finding]]:
+def _core_files(tree: Tree, graph: Graph) -> dict[str, PythonFile]:
+    """The files of the core by their dotted names."""
+    inside = [file for file in tree.source if file.path.startswith(graph.core + "/")]
+    return {dotted_name(file.path, graph.core): file for file in inside}
+
+
+def _owners(files: dict[str, PythonFile], config: Config) -> tuple[dict[str, Module], list[Finding]]:
     """The module of the graph that owns each dotted name of the core, and the files that have none or two."""
-    owners: dict[str, str] = {}
+    owners: dict[str, Module] = {}
     out: list[Finding] = []
-    for file in tree.source:
-        if not file.path.startswith(config.graph.core + "/"):
-            continue
+    for name, file in files.items():
         inner = file.path.removeprefix(config.graph.core + "/")
-        named = [one.name for one in config.module if any(fnmatch(inner, pattern) for pattern in one.files)]
-        if len(named) != 1:
+        named = [one for one in config.module if any(fnmatch(inner, pattern) for pattern in one.files)]
+        if len(named) == 1:
+            owners[name] = named[0]
+        else:
             message = f"the file is in {len(named)} modules of the config, name it in one"
             out.append(Finding(file.path, 1, "graph.unclassified", message))
-        owners[dotted_name(file.path, config.graph.core)] = named[0] if named else ""
     return owners, out
 
 
 def _allowed(module: Module, one: Import, target: str) -> bool:
-    return target in (module.name, *module.uses) or (one.typing and target in module.types)
+    known = (module.name, *module.uses, *(module.types if one.typing else ()))
+    return target in known
 
 
 def module_findings(tree: Tree, config: Config) -> list[Finding]:
     """Imports of the core that the graph of the config does not list, and listed ones that no file needs."""
-    owners, out = _owners(tree, config)
-    modules = {one.name: one for one in config.module}
+    files = _core_files(tree, config.graph)
+    owners, out = _owners(files, config)
+    known = frozenset(files)
     used: set[tuple[str, str]] = set()
-    for file in tree.source:
-        module = modules.get(owners.get(dotted_name(file.path, config.graph.core), "")) if _in_core(file, config) else None
-        if module is None:
-            continue
-        for one in imports(file, dotted_name(file.path, config.graph.core), frozenset(owners)):
-            target = owners.get(one.name)
-            if target is None:
-                continue
-            used.add((module.name, target))
+    for name, module in owners.items():
+        targets = [(one, owners[one.name].name) for one in imports(files[name], name, known) if one.name in owners]
+        used |= {(module.name, target) for _, target in targets}
+        for one, target in targets:
             if not _allowed(module, one, target):
                 message = f"module {module.name} may not import module {target} ({one.name})"
-                out.append(Finding(file.path, one.line, "graph.module", message))
+                out.append(Finding(files[name].path, one.line, "graph.module", message))
     listed = [(one.name, target) for one in config.module for target in (*one.uses, *one.types)]
     unused = [edge for edge in listed if edge not in used]
     return out + [_config_finding("graph.unused-edge", f"no file of {a} imports {b}") for a, b in unused]
-
-
-def _in_core(file: PythonFile, config: Config) -> bool:
-    return file.path.startswith(config.graph.core + "/")
 
 
 def _config_finding(rule: str, message: str) -> Finding:

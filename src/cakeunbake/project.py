@@ -37,7 +37,8 @@ class Segment:
 @dataclass(frozen=True)
 class PackedSegment:
     """A code or data segment that exists only unpacked: `size` bytes from byte `at` of the RNC block at ROM offset
-    `rnc`."""
+    `rnc`.
+    """
 
     name: str
     rnc: int
@@ -255,7 +256,7 @@ def load(root: Path) -> Project:
         raise ProjectError(f"{FILE_NAME}: at least one [[version]] is required")
     tool = data.get("toolchain", {})
     scheme = data.get("scheme", {})
-    known = {f for f in Scheme.__dataclass_fields__}
+    known = set(Scheme.__dataclass_fields__)
     unknown = sorted(set(scheme) - known)
     if unknown:
         raise ProjectError(f"{FILE_NAME}: scheme keys {', '.join(unknown)} are not known")

@@ -125,7 +125,8 @@ def test_clean_byte_exact_function_stays_exact(graded_tree: Tree) -> None:
     build(graded_tree, CLEAN_H, CLEAN_C)
     assert clean_taints(graded_tree.root, SOURCE) == {}
     functions, percent = graded(graded_tree)
-    assert functions["exact"] == 1 and functions["fuzzy"] == 0
+    assert functions["exact"] == 1
+    assert functions["fuzzy"] == 0
     assert percent == 100.0
 
 
@@ -135,11 +136,13 @@ def test_dirty_byte_exact_function_demotes_to_fuzzy_and_cleaning_restores_exact(
     build(graded_tree, header, source)
     assert rule in clean_taints(graded_tree.root, SOURCE)["PlayerUpdate"]
     functions, percent = graded(graded_tree)
-    assert functions["exact"] == 0 and functions["fuzzy"] == 1
+    assert functions["exact"] == 0
+    assert functions["fuzzy"] == 1
     assert 99.0 <= percent < 100.0
     build(graded_tree, CLEAN_H, CLEAN_C)
     functions, percent = graded(graded_tree)
-    assert functions["exact"] == 1 and functions["fuzzy"] == 0
+    assert functions["exact"] == 1
+    assert functions["fuzzy"] == 0
     assert percent == 100.0
 
 
@@ -166,7 +169,8 @@ def test_a_register_pin_counts_fuzzy_in_lint_report_and_phase_alike(graded_tree:
     assert [f.path for f in lint(load(graded_tree.root), n64).errors if f.rule == "cheat.inline-asm"] == [SOURCE]
     assert clean_taints(graded_tree.root, SOURCE) == {"PlayerUpdate": ["cheat.inline-asm"]}
     functions, percent = graded(graded_tree)
-    assert functions["exact"] == 0 and functions["fuzzy"] == 1
+    assert functions["exact"] == 0
+    assert functions["fuzzy"] == 1
     assert 99.0 <= percent < 100.0
     assert exact_share(graded_tree) == "0.00% of 4 functions exact"
     build(graded_tree, CLEAN_H, CLEAN_C)
@@ -319,7 +323,8 @@ def test_reserved_dodges_demote_to_fuzzy_through_clean_taints(graded_tree: Tree)
     build(graded_tree, RESERVED_FIELD_H, RESERVED_FIELD_C)
     assert "naming.placeholder-field" in clean_taints(graded_tree.root, SOURCE)["PlayerUpdate"]
     functions, _ = graded(graded_tree)
-    assert functions["exact"] == 0 and functions["fuzzy"] == 1
+    assert functions["exact"] == 0
+    assert functions["fuzzy"] == 1
     build(graded_tree, RESERVED_ARRAY_H, CLEAN_C)
     assert "structure.header-pad-struct" in clean_taints(graded_tree.root, SOURCE)["PlayerUpdate"]
     build(graded_tree, CLEAN_H, RESERVED_INLINE_C)

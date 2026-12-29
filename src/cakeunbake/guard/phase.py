@@ -109,7 +109,8 @@ def _blob_detail(checks: list[BlobCheck]) -> str:
 
 def _data_detail(units: int, unmapped: int, unplaced: int, mapped: int, total: int) -> str:
     """The program data next to the code: units, unmapped ones, data symbols with no unit, and the data bytes of the
-    loaded regions the units cover once the tree keeps a blob table."""
+    loaded regions the units cover once the tree keeps a blob table.
+    """
     text = f"{units} data units, {unmapped} unmapped, {unplaced} data symbols with no unit"
     if total:
         text += f", {_pct(mapped, total):.2f}% of {total} data bytes mapped"

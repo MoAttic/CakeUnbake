@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -48,7 +49,8 @@ def test_mdebug_reads_little_and_big_endian() -> None:
         elf = Elf.parse(synth.build_elf(spec))
         found = read_mdebug(elf, section.offset)
         assert [(p.name, p.address, p.size, p.unit) for p in found.procedures] == [("Alpha", 0x1000, 0x20, "a.c")]
-        assert found.units[0].code_start == 0x1000 and found.units[0].code_end == 0x1020
+        assert found.units[0].code_start == 0x1000
+        assert found.units[0].code_end == 0x1020
         assert any(f.name == "gBeta" and f.kind == "data symbol" for f in found.finds)
 
 
@@ -61,7 +63,8 @@ def test_stabs_units_and_functions() -> None:
     found = Stabs().read(DigInput(ps2, program))
     assert [u.path for u in found.units] == ["vu/a.vsm", "vu/b.vsm"]
     assert found.units[0].code_end == 0x140
-    assert found.procedures[0].name == "MicroA" and found.procedures[0].size == 0x40
+    assert found.procedures[0].name == "MicroA"
+    assert found.procedures[0].size == 0x40
     with pytest.raises(Absent):
         Stabs().read(DigInput(ps2, ps2_program()))
 
@@ -75,8 +78,10 @@ def test_ps2_dig_writes_deterministic_tables(tmp_path: Path) -> None:
     files = tsv.read(tmp_path / "one" / "table2-files.tsv")
     paths = {f["path"]: f for f in files}
     assert paths["src/main.c"]["state"] == "confirmed"
-    assert paths["src/main.c"]["code_start"] == "0x00100000" and paths["src/main.c"]["code_end"] == "0x00100030"
-    assert "mdebug" in paths["src/main.c"]["evidence"] and "strings" in paths["src/main.c"]["evidence"]
+    assert paths["src/main.c"]["code_start"] == "0x00100000"
+    assert paths["src/main.c"]["code_end"] == "0x00100030"
+    assert "mdebug" in paths["src/main.c"]["evidence"]
+    assert "strings" in paths["src/main.c"]["evidence"]
     assert paths["../sce/libgraph.c"]["procedures"] == "1"
     finds = tsv.read(tmp_path / "one" / "table1-finds.tsv")
     kinds = {(f["kind"], f["name"]) for f in finds}
@@ -110,8 +115,6 @@ def test_cases() -> None:
     assert case_of("Player_Update") == "Prefix_PascalCase"
     assert case_of("MAX_PLAYERS") == "UPPER_SNAKE"
     assert case_of("player") == "lower"
-    from collections import Counter
-
     assert pick(Counter({"lower": 5, "snake_case": 1})) == "snake_case"
     assert pick(Counter({"lower": 2})) == "lower"
     assert pick(Counter()) == "any"

@@ -101,7 +101,7 @@ def _commit(repo: Repository, args: Sequence[str]) -> str:
     parent = repo.branches.get(repo.branch)
     if "--amend" in args:
         parent = _commit_of(repo, "HEAD").parent
-    sha = hashlib.sha1(repr((parent, message, sorted(repo.index.items()))).encode()).hexdigest()
+    sha = hashlib.sha1(repr((parent, message, sorted(repo.index.items()))).encode(), usedforsecurity=False).hexdigest()
     repo.commits[sha] = Commit(sha, message, dict(repo.index), parent)
     repo.branches[repo.branch] = sha
     return ""
@@ -164,10 +164,12 @@ def _diff(repo: Repository, args: Sequence[str]) -> str:
         new = work.get(path) if path in repo.index else None
         if old.get(path) == new:
             continue
-        sides = [(body or b"").decode(errors="replace").splitlines(keepends=True) for body in (old.get(path), new)]
+        before, after = (
+            (body or b"").decode(errors="replace").splitlines(keepends=True) for body in (old.get(path), new)
+        )
         source = f"a/{path}" if path in old else "/dev/null"
         target = f"b/{path}" if new is not None else "/dev/null"
-        rows = list(difflib.unified_diff(*sides, n=0))[2:]
+        rows = list(difflib.unified_diff(before, after, n=0))[2:]
         out += [f"diff --git a/{path} b/{path}\n", f"--- {source}\n", f"+++ {target}\n", *rows]
     return "".join(out)
 

@@ -31,8 +31,11 @@ class Extraction:
 
     def digests(self) -> dict[str, str]:
         paths = (os.path.join(here, name) for here, _, names in os.walk(self.root) for name in names)
-        return {p: hashlib.sha1(Path(p).read_bytes()).hexdigest() for p in paths if p != self.stamp}
+        return {
+            p: hashlib.sha1(Path(p).read_bytes(), usedforsecurity=False).hexdigest() for p in paths if p != self.stamp
+        }
 
+    # @PersistentWrite: the next build restores the dates from this file
     def save(self) -> None:
         os.makedirs(self.build, exist_ok=True)
         files = {path: [digest, os.stat(path).st_mtime_ns] for path, digest in self.digests().items()}

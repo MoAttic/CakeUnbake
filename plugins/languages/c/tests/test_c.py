@@ -13,8 +13,11 @@ from cakeunbake_c import plugin as c
 
 
 def test_c_owns_its_suffixes() -> None:
-    assert c.owns("a.c") and c.owns("A.H") and not c.owns("a.cpp")
-    assert c.is_header("a.h") and not c.is_header("a.c")
+    assert c.owns("a.c")
+    assert c.owns("A.H")
+    assert not c.owns("a.cpp")
+    assert c.is_header("a.h")
+    assert not c.is_header("a.c")
 
 
 def test_c_builds_with_cc_the_target_flags_and_cflags() -> None:

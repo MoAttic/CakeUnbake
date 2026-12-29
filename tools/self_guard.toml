@@ -10,7 +10,7 @@ never_baselined = ["boundary.*", "effect.*", "graph.*", "test.*", "text.*"]
 source = ["src/**/*.py", "plugins/*/*/src/**/*.py", "tools/self_guard/*.py"]
 tests = ["conftest.py", "tests/**/*.py", "plugins/*/*/tests/**/*.py"]
 text = ["bin/*", "ci/*", ".github/workflows/*.yml", "tests/golden/*", "docs/diagrams/*.d2", ".gitignore"]
-docs = ["README.md", "docs/**/*.md", "plugins/**/*.md"]
+docs = ["README.md", "docs/**/*.md", "plugins/**/*.md", "tools/self_guard/README.md"]
 manifests = ["pyproject.toml", "plugins/*/*/pyproject.toml"]
 
 [limits]
@@ -20,7 +20,7 @@ cyclomatic = 12
 cognitive = 15
 nesting = 4
 parameters = 5
-duplicate_tokens = 60
+duplicate_tokens = 40
 literal_length = 4
 literal_repeats = 2
 boolean_operators = 2

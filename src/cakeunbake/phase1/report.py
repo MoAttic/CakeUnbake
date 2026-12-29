@@ -41,7 +41,6 @@ from typing import Any
 
 from cakeunbake.guard.cheats import TaintCache
 from cakeunbake.guard.lint import tree_cache
-from cakeunbake.guard.readme import KOFI
 from cakeunbake.guard.source import definitions, strip
 from cakeunbake.phase1.grade import grade
 from cakeunbake.phase1.linked import read_linked
@@ -50,6 +49,12 @@ from cakeunbake.phase1.weighted import Score, overall, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
+
+KOFI = (
+    '<p align="center"><a href="https://ko-fi.com/moalawi"><img src="https://img.shields.io/badge/'
+    'Support%20me%20on%20Ko--fi-f57873?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi">'
+    "</a></p>"
+)
 
 START = "<!-- progress -->"
 END = "<!-- /progress -->"
@@ -683,7 +688,6 @@ def readme_block(project: Project, plugin: ConsolePlugin, carts: list[dict[str, 
 
 def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> str:
     """The README progress block, markers included, of the carts `progress.json` holds."""
-
     labels = ("all", *(str(e["version"]) for e in carts))
     width = max(len(x) for x in labels) + 1
     top = [score_row("all", width, overall(carts))]
@@ -764,6 +768,7 @@ def _states(functions: dict[str, int]) -> list[tuple[str, int]]:
     return [("exact", exact), ("fuzzy", fuzzy), ("unmatched", int(functions["total"]) - exact - fuzzy)]
 
 
+# @PersistentWrite: the README is a tracked file of the tree
 def update_readme(path: Path, block: str) -> bool:
     if not path.is_file():
         return False
@@ -776,6 +781,7 @@ def update_readme(path: Path, block: str) -> bool:
     return True
 
 
+# @PersistentWrite: the progress files are tracked files of the tree
 def write_reports(project: Project, plugin: ConsolePlugin, measured: list[Measured]) -> list[str]:
     carts = [m.cart for m in measured]
     art_rel = art_dir(project)

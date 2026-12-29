@@ -34,7 +34,9 @@ def test_elf_reads_both_byte_orders() -> None:
         assert elf.little is little
         assert elf.entry == 0x1000
         text = elf.section(".text")
-        assert text is not None and text.code and text.loaded
+        assert text is not None
+        assert text.code
+        assert text.loaded
         assert words(elf.section_bytes(text), little)[1] == synth.JR_RA
         assert [s.name for s in elf.symbols() if s.name] == ["f"]
         assert elf.offset_of(0x1004) == text.offset + 4
@@ -60,7 +62,9 @@ def test_relocatable_object_relocations() -> None:
     text = elf.section(".text")
     assert text is not None
     relocs = elf.relocations(text)
-    assert len(relocs) == 1 and relocs[0].offset == 8 and relocs[0].type == R_MIPS_26
+    assert len(relocs) == 1
+    assert relocs[0].offset == 8
+    assert relocs[0].type == R_MIPS_26
     assert elf.symbols()[relocs[0].symbol].name == "g"
 
 
@@ -109,7 +113,8 @@ def test_relocations_apply_like_a_linker() -> None:
     values = words(bytes(body), False)
     assert values[0] == synth.jal(0x80001234)
     hi, lo = synth.hi_lo(0x8000FFF4)
-    assert values[1] & 0xFFFF == hi and values[2] & 0xFFFF == lo
+    assert values[1] & 0xFFFF == hi
+    assert values[2] & 0xFFFF == lo
     assert values[3] == 0x80000008
 
 

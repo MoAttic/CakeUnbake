@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from conftest import Tree, seed_n64_build, seed_n64_map
+from conftest import Tree, ps2_elf, seed_n64_build, seed_n64_map
 
 from cakeunbake import host
 from cakeunbake import plugin as plugins
@@ -15,11 +15,13 @@ from cakeunbake.project import ProjectError, find_root, load
 
 def test_project_file(n64_tree: Tree) -> None:
     project = load(n64_tree.root)
-    assert project.console == "n64" and project.versions[0].hash == n64_tree.digest
+    assert project.console == "n64"
+    assert project.versions[0].hash == n64_tree.digest
     assert project.languages == ()
     assert project.versions[0].segments[0].vram == 0x80000400
     assert project.scheme.functions == "PascalCase"
-    assert project.toolchain.family == "gcc" and project.toolchain.cc == ("cc",)
+    assert project.toolchain.family == "gcc"
+    assert project.toolchain.cc == ("cc",)
     assert find_root(n64_tree.root / "roms") == n64_tree.root
     with pytest.raises(ProjectError):
         project.version("eu")
@@ -97,7 +99,8 @@ def test_cli_without_a_project(
     assert main(["plugins"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("Console x Language\n")
-    assert "Nintendo 64" in out and "PlayStation 2" in out
+    assert "Nintendo 64" in out
+    assert "PlayStation 2" in out
 
 
 def test_removed_commands_are_gone(n64_tree: Tree) -> None:
@@ -107,13 +110,12 @@ def test_removed_commands_are_gone(n64_tree: Tree) -> None:
 
 
 def test_lone_dig_and_proposal(tmp_path: Path) -> None:
-    from conftest import ps2_elf
-
     dump = tmp_path / "program.elf"
     dump.write_bytes(ps2_elf())
     out = tmp_path / "dig"
     assert main(["dig", "--dump", str(dump), "--console", "ps2", "--out", str(out)]) == 0
-    assert (out / "table1-finds.tsv").is_file() and (out / "table2-files.tsv").is_file()
+    assert (out / "table1-finds.tsv").is_file()
+    assert (out / "table2-files.tsv").is_file()
     assert main(["proposal", str(out), "--console", "ps2"]) == 0
     assert (out / "proposal.txt").read_text().startswith("SOURCE CODING SCHEME PROPOSAL")
     assert main(["dig", "--dump", str(dump)]) == 1

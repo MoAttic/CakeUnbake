@@ -103,7 +103,8 @@ def test_a_hidden_pad_demotes_an_exact_function(graded_tree: Tree, field: str) -
     build(graded_tree, CLEAN_H.replace("    f32 speed;\n", f"    f32 speed;\n    {field}\n"), CLEAN_C)
     assert clean_taints(graded_tree.root, SOURCE) == {"PlayerUpdate": [PAD_RULE]}
     functions, percent = graded(graded_tree)
-    assert functions["exact"] == 0 and functions["fuzzy"] == 1
+    assert functions["exact"] == 0
+    assert functions["fuzzy"] == 1
     assert 99.0 <= percent < 100.0
 
 
@@ -139,11 +140,13 @@ def test_an_unread_byte_array_is_a_hit_and_demotes(graded_tree: Tree) -> None:
     root = mapped(graded_tree)
     found = pads(root)
     assert [(path, line) for path, line, _ in found] == [(HEADER, 6)]
-    assert "no code reads appearance" in found[0][2] and "@readers" in found[0][2]
+    assert "no code reads appearance" in found[0][2]
+    assert "@readers" in found[0][2]
     project = load(root)
     assert clean_taints(root, SOURCE, project.include, guard.tree_cache(project)) == {"PlayerUpdate": [PAD_RULE]}
     functions, _ = graded(graded_tree)
-    assert functions["exact"] == 0 and functions["fuzzy"] == 1
+    assert functions["exact"] == 0
+    assert functions["fuzzy"] == 1
 
 
 def test_a_read_array_is_clean(graded_tree: Tree) -> None:
@@ -274,7 +277,8 @@ def test_assembly_through_a_macro_demotes_an_exact_function(graded_tree: Tree, w
     found = {f.path for f in lint(load(graded_tree.root), n64).errors if f.rule == ASM_RULE}
     assert SOURCE in found
     functions, _ = graded(graded_tree)
-    assert functions["exact"] == 0 and functions["fuzzy"] == 1
+    assert functions["exact"] == 0
+    assert functions["fuzzy"] == 1
 
 
 def test_a_plain_call_does_not_carry_the_cheat_of_the_function_it_calls(graded_tree: Tree) -> None:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ruff check, ruff format check and strict mypy.
+# ruff format check, strict mypy, then ruff and the self guard against the shrinking baseline.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 shopt -s nullglob
@@ -7,7 +7,7 @@ if [[ ! -x .venv/bin/python || "$(sha256sum pyproject.toml plugins/*/*/pyproject
     bin/dev-setup
 fi
 status=0
-.venv/bin/python -m ruff check src plugins tests conftest.py || status=1
-.venv/bin/python -m ruff format --check src plugins tests conftest.py || status=1
+.venv/bin/python -m ruff format --check src plugins tests tools conftest.py || status=1
 .venv/bin/python -m mypy || status=1
+bin/self-guard || status=1
 exit "$status"

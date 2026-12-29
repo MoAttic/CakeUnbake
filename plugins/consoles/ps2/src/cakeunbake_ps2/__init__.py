@@ -6,7 +6,7 @@ The image of record is the program, not the disc, and its hash of record is SHA-
 from __future__ import annotations
 
 import re
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from cakeunbake.plugin import Abi, ConsolePlugin, Library, PluginError
 from cakeunbake.program import Program
@@ -27,8 +27,8 @@ class Ps2Plugin(ConsolePlugin):
         "ee-gcc": ("-G0", "-EL", "-mips3", "-mcpu=r5900", "-mabi=eabi"),
         "gcc": ("-G0", "-EL", "-march=r5900", "-mabi=eabi", "-fno-PIC", "-mno-abicalls"),
     }
-    asflags = ("-EL", "-march=r5900", "-mabi=eabi", "-G0", "--no-pad-sections")
-    libraries = (
+    asflags: tuple[str, ...] = ("-EL", "-march=r5900", "-mabi=eabi", "-G0", "--no-pad-sections")
+    libraries: tuple[Library, ...] = (
         Library(
             folder="lib/sce",
             patterns=(r"^_?sce[A-Z]", r"^isce[A-Z]", r"^_?Sif[A-Z]", r"^_?iSif[A-Z]"),
@@ -43,12 +43,15 @@ class Ps2Plugin(ConsolePlugin):
         ),
     )
 
+    @override
     def image_name(self, version: Version, program: Program) -> str:
         return program.name
 
+    @override
     def header(self, version: Version, program: Program, title: str) -> dict[str, Any]:
         """The ELF header and program headers of the program. The disc keeps no title, country or release in
-        the program, so those come from the project title and the `country` and `release` of `[[version]]`."""
+        the program, so those come from the project title and the `country` and `release` of `[[version]]`.
+        """
         if program.elf is None:
             raise PluginError(f"version {version.name}: the program holds no ELF header")
         serial = SERIAL.match(program.name)
@@ -64,11 +67,14 @@ class Ps2Plugin(ConsolePlugin):
             "segments": len(program.elf.segments),
         }
 
+    @override
     def container_spans(self, program: Program, unclaimed: list[tuple[int, int]]) -> list[tuple[int, int]]:
         """Every unclaimed byte of an ELF is its format's: headers, tables, symbols, strings, debug data and fill.
-        The assets of a disc live in files beside the program, so only a decoded block makes a blob."""
+        The assets of a disc live in files beside the program, so only a decoded block makes a blob.
+        """
         return unclaimed
 
+    @override
     def unpack(self, dump: bytes, version: Version) -> Program:
         return loader.load(dump, version)
 

@@ -219,7 +219,8 @@ def named_sources(paths: list[Path]) -> list[Path]:
 def hardware_asm(project: Project) -> frozenset[str]:
     """`[guard] hardware_asm`: the instructions no compiler emits from C, each a bare mnemonic such as `sync.p`.
 
-    A macro that holds one of them and nothing else is no `cheat.inline-asm`."""
+    A macro that holds one of them and nothing else is no `cheat.inline-asm`.
+    """
     value = project.guard.get("hardware_asm", [])
     if not isinstance(value, list) or not all(isinstance(v, str) and _MNEMONIC.fullmatch(v) for v in value):
         raise ProjectError("cakeunbake.toml: guard.hardware_asm must be a list of instruction names")
@@ -230,7 +231,8 @@ def tree_cache(project: Project) -> TaintCache:
     """What the files of a tree tell each other: includes, macros, and what the tracked source reads.
 
     What it reads holds once every version is mapped with no unmapped unit left:
-    until then a reader may be a function that is not written yet."""
+    until then a reader may be a function that is not written yet.
+    """
     maps = [project.version_dir(v.name) / "units.tsv" for v in project.versions]
     complete = bool(maps) and all(m.is_file() and "unmapped/" not in m.read_text(encoding="utf-8") for m in maps)
     readers = Readers(tracked_sources(project), complete)
@@ -262,7 +264,8 @@ def scan_file(
     project: Project, plugin: ConsolePlugin, rel: str, text: str, library: bool, cache: TaintCache
 ) -> FileScan:
     """Every rule that judges this file alone, plus the macros its headers give it and the fields that no
-    code of the tree reads. The cross file header rules are left to `lint`."""
+    code of the tree reads. The cross file header rules are left to `lint`.
+    """
     name = os.path.basename(rel)
     scan = FileScan()
     stem = os.path.splitext(name)[0]

@@ -36,12 +36,21 @@ def test_method_2_writes_the_expected_stream_for_a_run() -> None:
 
 
 @pytest.mark.parametrize("method", [1, 2])
-@pytest.mark.parametrize("size", [19, 300, 0x3000, 0x3001, 40000])
+@pytest.mark.parametrize("size", [19, 300, 0x3000, 0x3001])
 def test_packed_bytes_unpack_to_the_input(method: int, size: int) -> None:
     data = _mixed(size, size)
     block = rnc.pack(data, method=method, window=rnc.WINDOW[method])
     assert rnc.unpack(block) == data
     assert block[17] >= (size + 0x2FFF) // 0x3000
+
+
+@pytest.mark.parametrize("method", [1, 2])
+def test_a_long_input_unpacks_from_many_chunks(method: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rnc, "CHUNK", 0x400)
+    data = _mixed(5000, 40000)
+    block = rnc.pack(data, method=method, window=rnc.WINDOW[method])
+    assert rnc.unpack(block) == data
+    assert block[17] >= 4
 
 
 @pytest.mark.parametrize("method", [1, 2])
@@ -103,7 +112,8 @@ def test_vadpcm_writes_silence_with_no_shift_and_the_first_predictor() -> None:
 def test_vadpcm_rebuilds_clamped_samples() -> None:
     frames = _frame(12, 1, [7] * 16) + _frame(12, 1, [-8] * 16)
     pcm = vadpcm.decode(frames, BOOK)
-    assert max(pcm) == 32767 and min(pcm) == -32768
+    assert max(pcm) == 32767
+    assert min(pcm) == -32768
     assert vadpcm.decode(vadpcm.encode(pcm, BOOK), BOOK) == pcm
 
 
@@ -155,7 +165,8 @@ def test_kit_keeps_the_decoded_samples_that_give_their_frame() -> None:
     assert vadpcm_kit.recording(raw, BOOK) == vadpcm.decode(raw, BOOK)
 
 
-def test_kit_keeps_the_decoded_samples_of_a_frame_with_no_recording() -> None:
+def test_kit_keeps_the_decoded_samples_of_a_frame_with_no_recording(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(vadpcm_kit, "STARTS", 2)  # the search ends the same way after any number of starts
     raw = _frame(4, 1, [7, -7] * 8)
     book = (ZERO_BOOK[0], ZERO_BOOK[0])  # two equal predictors never let the encoder take the second
     assert vadpcm_kit.recording(raw, book) == vadpcm.decode(raw, book)

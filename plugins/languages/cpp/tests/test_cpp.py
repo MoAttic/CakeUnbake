@@ -14,7 +14,9 @@ from cakeunbake_cpp import plugin as cpp
 
 def test_cpp_owns_its_suffixes() -> None:
     assert all(cpp.owns(f"a{s}") for s in (".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"))
-    assert cpp.is_header("A.HPP") and not cpp.is_header("a.cpp") and not cpp.owns("a.h")
+    assert cpp.is_header("A.HPP")
+    assert not cpp.is_header("a.cpp")
+    assert not cpp.owns("a.h")
 
 
 def test_cpp_builds_with_cxx_the_target_flags_and_cxxflags() -> None:

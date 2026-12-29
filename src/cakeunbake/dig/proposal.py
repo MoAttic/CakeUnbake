@@ -107,6 +107,7 @@ def _counts(counter: Counter[str]) -> str:
     return ", ".join(f"{k} {counter[k]}" for k in sorted(counter)) or "none"
 
 
+# @PersistentWrite: the owner of the tree reads the proposal and keeps the scheme
 def write_proposal(dig: Path, plugin: ConsolePlugin, out: Path | None = None) -> list[str]:
     lines, scheme = propose(dig, plugin)
     target = out or dig

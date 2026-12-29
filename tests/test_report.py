@@ -6,6 +6,7 @@ import dataclasses
 import hashlib
 import json
 from fractions import Fraction
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -248,11 +249,11 @@ def test_bar_uses_whole_numbers_only() -> None:
 
 
 def test_the_weights_of_a_binary_with_blobs_and_without() -> None:
-    half = {"rom_size": 1000, "functions": (1, 0, 2), "sha256": "a" * 64}
-    assets = _cart("n64", code=(50, 25, 100), data=(100, 0, 100), blobs=(0, 100), **half)
+    half = partial(_cart, rom_size=1000, functions=(1, 0, 2), sha256="a" * 64)
+    assets = half("n64", code=(50, 25, 100), data=(100, 0, 100), blobs=(0, 100))
     score = version_score(assets)
     assert (score.exact, score.reach) == (Fraction(52, 100), Fraction(72, 100))
-    pure = _cart("ps2", code=(50, 25, 100), data=(100, 0, 100), blobs=(0, 0), **half)
+    pure = half("ps2", code=(50, 25, 100), data=(100, 0, 100), blobs=(0, 0))
     score = version_score(pure)
     assert (score.exact, score.reach) == (Fraction(52, 92), Fraction(72, 92))
     both = overall([assets, pure])

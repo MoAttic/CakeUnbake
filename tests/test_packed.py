@@ -1,5 +1,6 @@
 """Program code and data the cartridge holds only inside an RNC block: unpacked, counted as code or data, with the
-block's own bytes credited as ROM bytes."""
+block's own bytes credited as ROM bytes.
+"""
 
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ CODE_VRAM = 0x80300000
 KEYS = {"name": '"main_data"', "rnc": hex(RNC_AT), "at": str(len(TEXT)), "size": str(len(DATA)), "vram": hex(VRAM)}
 
 
-def declare(tree: Tree, block: bytes = BLOCK, **changes: str | None) -> None:
+def declare(tree: Tree, block: bytes = BLOCK, /, **changes: str | None) -> None:
     """Put the block behind the cartridge and name its data segment in the project file."""
     rom = n64_rom() + block
     tree.dump.write_bytes(rom)
@@ -83,7 +84,8 @@ def test_data_units_must_cover_the_packed_segment(n64_tree: Tree) -> None:
     bare = dataclasses.replace(program, packed=[])
     short = data_coverage([], [], bare, True)
     full = data_coverage([Unit("data/main_data.s", "main_data", VRAM, VRAM + len(DATA), "data")], [], program, True)
-    assert short.total is not None and full.total == short.total + len(DATA)
+    assert short.total is not None
+    assert full.total == short.total + len(DATA)
     assert full.mapped == len(DATA)
 
 
@@ -140,7 +142,7 @@ def test_the_stream_size_is_the_header_and_the_packed_bytes() -> None:
     assert rnc.stream_size(BLOCK + b"trailing") == len(BLOCK)
     for bad, message in (
         (BLOCK[:4], "no room for a header"),
-        (b"XXX" + BLOCK[3:], "no stream header"),
+        (b"ZIP" + BLOCK[3:], "no stream header"),
         (BLOCK[:3] + b"\x09" + BLOCK[4:], "no stream header"),
         (BLOCK[:-1], "cut short"),
     ):

@@ -1,8 +1,11 @@
 """The binary anatomy handbook: tag extraction, the mirrored Source tree, paired stems, the navbar and Related footer,
-the overview picture and the hard drift gate."""
+the overview picture and the hard drift gate.
+"""
 
 from __future__ import annotations
 
+import os
+import re
 from pathlib import Path
 
 import pytest
@@ -136,7 +139,9 @@ def rels(out: Path) -> list[str]:
 
 def test_a_function_reads_every_tag() -> None:
     fn = next(s for s in symbols(ACTOR_C, "src/game/actor.c") if s.name == "ActorMove")
-    assert fn.kind == "function" and fn.public and fn.signature == "int *ActorMove(Actor *actor, float speed)"
+    assert fn.kind == "function"
+    assert fn.public
+    assert fn.signature == "int *ActorMove(Actor *actor, float speed)"
     assert fn.doc.summary == "Moves the actor toward its goal."
     assert fn.doc.params == [("actor", "the actor to move"), ("speed", "units per frame")]
     assert fn.doc.returns == "the distance left"
@@ -150,7 +155,8 @@ def test_a_function_reads_every_tag() -> None:
 
 def test_a_static_function_is_private_and_a_missing_docblock_is_empty() -> None:
     hidden = next(s for s in symbols(ACTOR_C, "src/game/actor.c") if s.name == "Hidden")
-    assert not hidden.public and hidden.doc.empty
+    assert not hidden.public
+    assert hidden.doc.empty
 
 
 def test_a_function_after_a_branched_brace_keeps_its_symbol() -> None:
@@ -160,9 +166,11 @@ def test_a_function_after_a_branched_brace_keeps_its_symbol() -> None:
 
 def test_a_typedef_struct_and_an_enum_in_a_header() -> None:
     found = {s.name: s for s in symbols(ACTOR_H, "include/game/actor.h")}
-    assert found["Actor"].kind == "struct" and found["Actor"].public
+    assert found["Actor"].kind == "struct"
+    assert found["Actor"].public
     assert found["Actor"].doc.hazards == ["The next pointer aliases the free list after ActorFree."]
-    assert found["ActorKind"].kind == "enum" and not found["ActorKind"].public
+    assert found["ActorKind"].kind == "enum"
+    assert not found["ActorKind"].public
 
 
 def test_a_struct_in_a_source_file_is_private_and_a_union_in_a_header_is_public() -> None:
@@ -173,7 +181,9 @@ def test_a_struct_in_a_source_file_is_private_and_a_union_in_a_header_is_public(
 def test_a_header_prototype_counts_only_with_a_docblock() -> None:
     bare = symbols("int Plain(void);\n", "include/a.h")
     doc = symbols("/** Says hi.\n * @behavior Says hi. */\nint Hi(void);\n", "include/a.h")
-    assert bare == [] and [s.name for s in doc] == ["Hi"] and doc[0].prototype
+    assert bare == []
+    assert [s.name for s in doc] == ["Hi"]
+    assert doc[0].prototype
 
 
 def test_the_module_tag_is_gone_and_fails_fast(tmp_path: Path) -> None:
@@ -207,7 +217,8 @@ def test_an_uppercase_header_pairs_with_its_source(tmp_path: Path) -> None:
 def test_lib_and_sdk_folders_are_skipped(tmp_path: Path) -> None:
     root = repo(tmp_path / "r")
     text = "".join(p.read_text() for p in generate(root).rglob("*.md"))
-    assert "ZlibInflate" not in text and "OsTick" not in text
+    assert "ZlibInflate" not in text
+    assert "OsTick" not in text
     assert not any("lib" in r or "sdk" in r.lower() for r in rels(root / "docs"))
 
 
@@ -258,16 +269,20 @@ def test_the_spec_command_writes_the_anatomy(tmp_path: Path) -> None:
     page = (out / "src/game/actor.md").read_text()
     assert "# actor\n" in page
     assert "Source: `include/game/actor.h`, `src/game/actor.c`" in page
-    assert "## Data\n" in page and "## Functions\n" in page
+    assert "## Data\n" in page
+    assert "## Functions\n" in page
     assert page.index("## Data") < page.index("### struct Actor") < page.index("## Functions")
     assert page.index("## Functions") < page.index("### ActorMove")
     assert "### ActorMove\n\n```c\nint *ActorMove(Actor *actor, float speed);\n```" in page
-    assert "### enum ActorKind\n" in page and "### Hidden\n" in page
+    assert "### enum ActorKind\n" in page
+    assert "### Hidden\n" in page
     assert "Behavior:\n\n- Steps the actor one frame toward its goal." in page
     assert "Original bug: The goal wraps at zero in retail." in page
     assert "Pointer hazard: The actor is read after it is freed." in page
-    assert "- `speed`: units per frame" in page and "Returns: the distance left" in page
-    assert "Note: Retail quirk kept." in page and "No docblock yet." in page
+    assert "- `speed`: units per frame" in page
+    assert "Returns: the distance left" in page
+    assert "Note: Retail quirk kept." in page
+    assert "No docblock yet." in page
     assert all(p.read_text().endswith("\n") for p in out.rglob("*.md"))
 
 
@@ -312,7 +327,8 @@ def test_a_system_or_library_include_is_not_a_use(tmp_path: Path) -> None:
 def test_a_relative_include_is_a_use(tmp_path: Path) -> None:
     root = repo(tmp_path / "r", {"src/game/actor.h": ACTOR_H, "src/game/ai.c": '#include "actor.h"\n' + AI_C})
     pages = {p.key: p for p in build_pages(root, standalone_sources(root))}
-    assert pages["src/game/ai"].uses == ["src/game/actor"] and pages["src/game/actor"].used_by == ["src/game/ai"]
+    assert pages["src/game/ai"].uses == ["src/game/actor"]
+    assert pages["src/game/actor"].used_by == ["src/game/ai"]
 
 
 def test_the_blobs_page_links_each_tag_to_its_symbol(tmp_path: Path) -> None:
@@ -333,9 +349,6 @@ def test_the_header_page_lists_each_header_with_its_symbols(tmp_path: Path) -> N
 
 
 def test_every_link_hits_a_real_heading(tmp_path: Path) -> None:
-    import os
-    import re
-
     out = generate(repo(tmp_path / "r"))
     pages = {p.relative_to(out).as_posix(): p.read_text() for p in out.rglob("*.md")}
     for rel, text in pages.items():
@@ -358,7 +371,8 @@ def test_overloaded_names_get_distinct_anchors(tmp_path: Path) -> None:
 def test_the_generated_home_and_sidebar_read_top_to_bottom(tmp_path: Path) -> None:
     out = generate(repo(tmp_path / "r"))
     home = (out / "Home.md").read_text()
-    assert home.startswith("# Home\n\n" + BEGIN + "\n## Anatomy\n") and home.endswith(END + "\n")
+    assert home.startswith("# Home\n\n" + BEGIN + "\n## Anatomy\n")
+    assert home.endswith(END + "\n")
     assert home.split(BEGIN)[1].splitlines()[2:-1] == [
         "",
         "- [Header](Header/Header.md): every header and the symbols it declares.",
@@ -411,7 +425,8 @@ def test_the_hand_written_part_of_home_and_the_sidebar_survives(tmp_path: Path) 
     (out / "_Sidebar.md").write_text("- [Phases](Phases)\n")
     generate(root)
     home = (out / "Home.md").read_text()
-    assert home.startswith("# Mine\n\nHand text.\n\n" + BEGIN) and home.endswith(END + "\n\nTail text.\n")
+    assert home.startswith("# Mine\n\nHand text.\n\n" + BEGIN)
+    assert home.endswith(END + "\n\nTail text.\n")
     assert "old" not in home
     assert (out / "_Sidebar.md").read_text().startswith("- [Phases](Phases)\n\n" + BEGIN)
     before = {p: p.read_text() for p in out.rglob("*.md")}
@@ -434,16 +449,22 @@ def test_a_decomp_home_shows_a_clickable_overview_and_no_rom_map_heading(tmp_pat
     out = generate(repo(tmp_path / "r"), overview)
     home = (out / "Home.md").read_text()
     assert f"[![Overview](Artifacts/overview-us.svg)]({LINK})" in home
-    assert "ROM Map" not in home and "## Scope" not in home and "## Rules" not in home
+    assert "ROM Map" not in home
+    assert "## Scope" not in home
+    assert "## Rules" not in home
     assert wiki.overview_links(home, LINK) == ["Artifacts/overview-us.svg"]
     svg = (out / "Artifacts/overview-us.svg").read_text()
-    assert svg.startswith("<?xml") and GENERATED in svg and "<svg" in svg and "game" in svg
+    assert svg.startswith("<?xml")
+    assert GENERATED in svg
+    assert "<svg" in svg
+    assert "game" in svg
     assert check(tmp_path / "r", standalone_sources(tmp_path / "r"), overview=overview) == []
 
 
 def test_a_port_has_no_overview_artifact(tmp_path: Path) -> None:
     out = generate(repo(tmp_path / "r"))
-    assert not (out / "Artifacts").exists() and "Overview" not in (out / "Home.md").read_text()
+    assert not (out / "Artifacts").exists()
+    assert "Overview" not in (out / "Home.md").read_text()
 
 
 def test_a_dropped_overview_is_stale_and_a_rewrite_deletes_it(tmp_path: Path) -> None:
@@ -530,7 +551,8 @@ def test_a_rewrite_prunes_empty_folders(tmp_path: Path) -> None:
     (root / "src/game/actor.c").unlink()
     (root / "include/game/actor.h").unlink()
     write_pages(root, standalone_sources(root), out)
-    assert not (out / "src/game").exists() and (out / "src/main.md").is_file()
+    assert not (out / "src/game").exists()
+    assert (out / "src/main.md").is_file()
 
 
 def test_a_forged_marker_on_an_unwanted_page_is_stale(tmp_path: Path) -> None:
@@ -623,7 +645,8 @@ def test_findings_get_a_navbar_and_a_related_footer_around_the_hand_text(tmp_pat
         "- Related Blobs: [Blobs](../Blobs/Blobs.md)\n" in first
     )
     second = (out / "Findings/BadPointer.md").read_text()
-    assert "[Prev](ActorFreeTwice.md) | [Up](../Home.md) | Next" in second and "- Uses: none" in second
+    assert "[Prev](ActorFreeTwice.md) | [Up](../Home.md) | Next" in second
+    assert "- Uses: none" in second
     assert "### Findings\n\n- [ActorFreeTwice](Findings/ActorFreeTwice.md)" in (out / "Home.md").read_text()
     assert "- Findings\n  - [ActorFreeTwice](Findings/ActorFreeTwice.md)" in (out / "_Sidebar.md").read_text()
     generate(root)
@@ -648,5 +671,7 @@ def test_a_finding_without_its_blocks_or_with_an_edited_footer_is_stale(tmp_path
 def test_the_old_module_trees_are_never_written(tmp_path: Path) -> None:
     root = repo(tmp_path / "r")
     assert main(["--project", str(root), "spec"]) == 0
-    assert not (root / "spec").exists() and not (root / "docs/Modules").exists()
-    assert not (root / "docs/Data").exists() and not (root / "docs/Functions").exists()
+    assert not (root / "spec").exists()
+    assert not (root / "docs/Modules").exists()
+    assert not (root / "docs/Data").exists()
+    assert not (root / "docs/Functions").exists()

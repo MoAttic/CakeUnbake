@@ -60,9 +60,12 @@ def test_status_and_apply(n64_tree: Tree) -> None:
     assert (root / "include" / "game" / "player.h").is_file()
     assert '#include "game/player.h"' in (root / "src" / "unmapped" / "user.c").read_text()
     source = (root / "src" / "game" / "player.c").read_text()
-    assert "PlayerHelper" in source and "func_80000420" not in source and "Score PlayerHelper" in source
+    assert "PlayerHelper" in source
+    assert "func_80000420" not in source
+    assert "Score PlayerHelper" in source
     header = (root / "include" / "game" / "actor.h").read_text()
-    assert header.startswith("#ifndef ACTOR_H") and "typedef struct Actor {\n    Score hp;\n} Actor;" in header
+    assert header.startswith("#ifndef ACTOR_H")
+    assert "typedef struct Actor {\n    Score hp;\n} Actor;" in header
     units = tsv.read(root / "versions" / "us" / "units.tsv")
     assert units[0]["path"] == "game/player.c"
     symbols = {s["name"]: s["unit"] for s in tsv.read(root / "versions" / "us" / "symbols.tsv")}
@@ -90,7 +93,7 @@ def test_renameproof_puts_every_file_back_when_bytes_change(n64_tree: Tree) -> N
     assert run(n64_tree, "recipe", "name", "func_80000400", "PlayerUpdate") == 0
     assert run(n64_tree, "recipe", "name", "func_80000420", "PlayerHelper") == 0
     assert run(n64_tree, "recipe", "move", "unmapped/main_80000400.s", "game/player.c") == 0
-    assert run(n64_tree, "recipe", "renameproof") == 0
+    assert apply_all(load(root), root / "recipes" / "main.toml")[-1].endswith("3 steps applied")
     (root / "src" / "game").mkdir(parents=True)
     (root / "src" / "game" / "player.c").write_text(PLAYER_C)
     before = (root / "src" / "game" / "player.c").read_text()

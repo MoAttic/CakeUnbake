@@ -243,7 +243,8 @@ def _says_nothing(stems: str, rest: str, array: bool) -> bool:
 def hides_pad(member: Member) -> bool:
     """True when the name of a field admits a pad: a stem such as `unused` or `pad`, in any case and behind any
     prefix, with nothing after it that says what the field holds. An array may also end in one (`slotPadding`).
-    A struct written in place is judged by its own fields."""
+    A struct written in place is judged by its own fields.
+    """
     if "{" in member.type:
         return False
     if _ALIGN_PAD.fullmatch(member.name) and _holds_bits(member.type):
@@ -297,11 +298,15 @@ class Readers:
             self._code[path] = strip(self._sources()[path])
         return self._code[path]
 
-    def tree(self) -> list[tuple[Path, str]] | None:
-        """Each file of the tree with its stripped code, or None while a reader may still be assembly."""
+    def _is_whole(self) -> bool:
+        """True when every reader is source this run can read. The first read of the files may find that one is not."""
         if self._complete:
             self._sources()
-        if not self._complete:
+        return self._complete
+
+    def tree(self) -> list[tuple[Path, str]] | None:
+        """Each file of the tree with its stripped code, or None while a reader may still be assembly."""
+        if not self._is_whole():
             return None
         return [(p, self._stripped(p)) for p in self._sources()]
 
@@ -341,7 +346,8 @@ class Readers:
     def _data_types(self) -> frozenset[str]:
         """The words of every declaration that writes a value out in braces, and the types those types hold.
 
-        The bytes of such a struct are in the source for anyone to read, so its fields hide nothing."""
+        The bytes of such a struct are in the source for anyone to read, so its fields hide nothing.
+        """
         if self._filled is None:
             holds: dict[str, set[str]] = {}
             pending: set[str] = set()
@@ -366,7 +372,8 @@ class Readers:
 
     def _used(self, names: set[str]) -> bool:
         """True when the tree names one of these types anywhere but where it defines it. An unused type lays out
-        nothing that a function could be graded on."""
+        nothing that a function could be graded on.
+        """
         return any(
             sum(self._uses(p).get(n, 0) for p, t in self._sources().items() if n in t) > self._defined.get(n, 0)
             for n in names
@@ -381,10 +388,7 @@ class Readers:
 
     def unread(self, text: str) -> list[Member]:
         """The byte arrays of a header's structs that no code reads and that list no proven `@readers`."""
-        if not self._complete:
-            return []
-        self._sources()
-        if not self._complete:
+        if not self._is_whole():
             return []
         code = strip(text)
         found = [

@@ -178,7 +178,8 @@ def _recorded(frame: bytes, book: Book, older: int, newer: int) -> list[int] | N
 
 def recording(data: bytes, book: Book) -> list[int]:
     """The samples of `data` that `encode` turns back into `data`. A frame with none found keeps its decoded samples,
-    and those encode to another frame that sounds the same."""
+    and those encode to another frame that sounds the same.
+    """
     check_book(book)
     if len(data) % FRAME:
         raise VadpcmError("the data is not whole frames")

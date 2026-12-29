@@ -56,9 +56,11 @@ def test_fsplit_hands_a_pool_to_the_function_whose_code_names_it() -> None:
 def test_fsplit_spells_out_the_pad_of_a_block_the_image_holds_off_an_eight() -> None:
     source = '.section .f,"ax"\nf:\n\tjr\t$31\n.section .rdata\nbig:\n\t.word 1\n\t.align 3\n\t.word 2\n'
     out = fsplit.fsplit(source, {"big": 0})
-    assert "\t.space 4" in out and ".align 3" not in out
+    assert "\t.space 4" in out
+    assert ".align 3" not in out
     untouched = fsplit.fsplit(source, {})
-    assert ".align 3" in untouched and ".space" not in untouched
+    assert ".align 3" in untouched
+    assert ".space" not in untouched
 
 
 def test_fsplit_splits_a_data_block_at_each_source_global() -> None:

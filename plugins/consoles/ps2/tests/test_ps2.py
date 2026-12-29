@@ -55,7 +55,8 @@ def test_sdk_libraries() -> None:
     assert ps2.library_of_name("GameInit") is None
     assert ps2.library_of_path("../sce/libgraph.c") == "lib/sce/libgraph.c"
     assert ps2.library_of_path("/usr/src/newlib/libc/string/memcpy.c") == "lib/newlib/libc/string/memcpy.c"
-    assert ps2.hash_algorithm == "sha256" and ps2.abi.little
+    assert ps2.hash_algorithm == "sha256"
+    assert ps2.abi.little
 
 
 def test_ps2_end_to_end(ps2_tree: Tree) -> None:
@@ -72,7 +73,8 @@ def test_ps2_end_to_end(ps2_tree: Tree) -> None:
     for step in ("verify", "report"):
         assert run(ps2_tree, step) == 0, step
     entry = json.loads((root / "progress.json").read_text())["carts"][0]
-    assert entry["functions"]["exact"] == 2 and entry["data"]["exact"] == 8
+    assert entry["functions"]["exact"] == 2
+    assert entry["data"]["exact"] == 8
     assert entry["hash"] == {
         "algorithm": "sha256",
         "expected": ps2_tree.digest,

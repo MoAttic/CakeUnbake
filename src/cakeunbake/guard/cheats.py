@@ -126,7 +126,8 @@ def _hardware_defines(text: str, hardware: frozenset[str]) -> list[tuple[int, in
 
 def macros(text: str, hardware: frozenset[str] = frozenset()) -> list[Macro]:
     """Every macro a file defines, in any branch of its conditionals. A macro of one `hardware` instruction is
-    not counted as assembly."""
+    not counted as assembly.
+    """
     allowed = {start for start, _ in _hardware_defines(text, hardware)}
     out = []
     for directive in DIRECTIVE.finditer(strip(text)):
@@ -152,7 +153,8 @@ def macros(text: str, hardware: frozenset[str] = frozenset()) -> list[Macro]:
 def macro_asm_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] = frozenset()) -> list[Hit]:
     """`cheat.inline-asm`: each use of a macro that expands to assembly, by itself or through another macro.
 
-    `included` is the macros of the headers the file includes. An INCLUDE_ASM stand in is counted by its own rule."""
+    `included` is the macros of the headers the file includes. An INCLUDE_ASM stand in is counted by its own rule.
+    """
     known = [m for m in (*included, *macros(text, hardware)) if not INCLUDE_ASM.fullmatch(f"{m.name}(")]
     wrapped = {m.name for m in known if m.asm}
     while more := {m.name for m in known if m.name not in wrapped and not wrapped.isdisjoint(m.words)}:
@@ -171,7 +173,8 @@ def macro_asm_hits(text: str, included: Sequence[Macro] = (), hardware: frozense
 def c_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] = frozenset()) -> list[Hit]:
     """Every cheat in a C or C++ file. FAKEMATCH and NON_MATCHING are read in comments too, and assembly is read
     through the macros of the file and of the headers it includes. A macro that holds one `hardware` instruction,
-    which no compiler emits from C, is no cheat where it is defined or used."""
+    which no compiler emits from C, is no cheat where it is defined or used.
+    """
     code = strip(text)
     hits = macro_asm_hits(text, included, hardware)
     asm_code = code
@@ -215,7 +218,8 @@ def stub_reason(text: str) -> str:
 
 def machine_hits(text: str) -> list[Hit]:
     """Every Ghidra or m2c machine name: `uVar1`, `local_20`, `param_1`, `FUN_80001234`, `in_a0` and a bare MIPS
-    register used as a local variable name. A typedef of a type such as `s8` declares no local."""
+    register used as a local variable name. A typedef of a type such as `s8` declares no local.
+    """
     code = strip(text)
     hits = [Hit("style.machine-name", line_of(code, m.start()), m.group(0)) for m in MACHINE_NAME.finditer(code)]
     statements = DIRECTIVE.sub(blank, code)
@@ -363,7 +367,8 @@ def header_pad_hits(text: str) -> list[Hit]:
 
     That is a `pad`, `gap`, `unk` or `reserved` array, a `sizeof` arithmetic array size, and any array or scalar whose
     name admits it holds nothing known: `unused`, `m_Unread`, `unknown_04`, `dummy2` or `alignmentPad`. A header
-    struct names the fields it holds, so a gap is a field not found yet."""
+    struct names the fields it holds, so a gap is a field not found yet.
+    """
     code = strip(text)
     arrays = pad_array_hits(text)
     known = Counter(h.line for h in arrays)
@@ -383,7 +388,8 @@ def unread_field_hits(text: str, readers: Readers) -> list[Hit]:
 
     The original reads it no more than the tree does, so its name is a guess and it may be a pad. Its own comment
     lists the functions that do touch those bytes, such as a whole struct copy: `@readers Player_Save, Player_Load`.
-    A field that `header_pad_hits` already reports is not reported twice."""
+    A field that `header_pad_hits` already reports is not reported twice.
+    """
     code = strip(text)
     known = {h.line for h in header_pad_hits(text)}
     hits = [Hit("structure.header-pad-struct", line_of(code, m.at), m.name) for m in readers.unread(text)]
@@ -402,7 +408,8 @@ VIEW_REF = re.compile(r"\b[A-Z]\w*View\b(?!\s*\()")
 def view_struct_hits(text: str, header: bool) -> list[Hit]:
     """`structure.view-struct`: in a header, a struct or typedef named `...View` that wraps offsets. In a C file,
     every reference to a View type. A name followed by `(` is a function and is not read. A view stands in for the
-    real struct, which belongs in the header."""
+    real struct, which belongs in the header.
+    """
     code = strip(text)
     if header:
         return [
@@ -422,7 +429,8 @@ MEMCPY_PUN = re.compile(r"\b__builtin_memcpy\s*\([^;]*?\bsizeof\s*\(\s*(?:const\
 
 def placeholder_field_hits(text: str) -> list[Hit]:
     """`naming.placeholder-field`: a generic numbered field (`value0`, `field_0x10`, `unk4`, `reserved0`,
-    `reserved_0x10`, `reserved0c`) and a raw scalar `__builtin_memcpy` type pun."""
+    `reserved_0x10`, `reserved0c`) and a raw scalar `__builtin_memcpy` type pun.
+    """
     code = strip(text)
     hits = [
         Hit("naming.placeholder-field", line_of(code, m.start()), m.group(0)) for m in PLACEHOLDER_FIELD.finditer(code)
@@ -445,7 +453,8 @@ def _tainted_structs(text: str, library: bool, readers: Readers | None, slots: S
     """The struct and typedef names of a header with the rules of the hits inside each struct.
 
     A library header keeps the field names its SDK gave it, so only its pad arrays are read. Without `readers` the
-    header is judged by itself, and no field is called unread."""
+    header is judged by itself, and no field is called unread.
+    """
     code = strip(text)
     pads = pad_array_hits(text) if library else header_pad_hits(text)
     if readers is not None and not library:
@@ -481,7 +490,8 @@ class TaintCache:
     """What `clean_taints` reads once and reuses: the direct includes of each file, the tainted structs and
     macros of each header and the finished result of each source. A cache is valid while the files on disk do not
     change. `readers` is what the whole tree reads: without it no field is called unread. `slots` judges the
-    `@unread` fields: without it no slot is cleared."""
+    `@unread` fields: without it no slot is cleared.
+    """
 
     readers: Readers | None = None
     hardware: frozenset[str] = frozenset()
@@ -496,7 +506,8 @@ def _direct_includes(
     root: Path, current: Path, include_dirs: Sequence[Path], cache: TaintCache | None
 ) -> tuple[tuple[int, Path], ...]:
     """The files a file includes by quoted path, in the order written, each with the offset of its `#include` and
-    resolved to the first base that holds it."""
+    resolved to the first base that holds it.
+    """
     key = (root, current, tuple(include_dirs))
     if cache is not None and key in cache.includes:
         return cache.includes[key]
@@ -560,7 +571,8 @@ def _reading_order(
     root: Path, source: Path, include_dirs: Sequence[Path], cache: TaintCache | None
 ) -> list[tuple[int, Path]]:
     """Each header a C file reaches once, in the order the compiler reads them, with the offset of the `#include` of
-    the C file that brings it in."""
+    the C file that brings it in.
+    """
     out: list[tuple[int, Path]] = []
     seen = {source}
 
@@ -580,7 +592,8 @@ def _reading_order(
 def _follow_inlined(code: str, out: dict[str, list[str]]) -> None:
     """Give each function the cheats of the `inline` helpers of its file that it names, through other helpers too.
 
-    The compiler puts such a body inside its caller, so the caller's bytes are only as real as the helper's."""
+    The compiler puts such a body inside its caller, so the caller's bytes are only as real as the helper's.
+    """
     bodies = [(d, set(_IDENT.findall(code[d.start : d.end])) - {d.name}) for d in definitions(code) if d.body]
     inlined = {d.name for d, _ in bodies if re.search(r"\b(?:__)?inline(?:__)?\b", d.header_text)}
     grew = bool(inlined)

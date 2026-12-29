@@ -41,7 +41,8 @@ class Define:
 @dataclass(frozen=True)
 class _Statement:
     """What one file scope assembler statement does: whether it puts a macro over an instruction, whether nothing
-    ends that macro, the names a later `.purgem` ends it by, and the names the statement purges itself."""
+    ends that macro, the names a later `.purgem` ends it by, and the names the statement purges itself.
+    """
 
     at: int
     shadows: bool
@@ -178,7 +179,8 @@ def _call_end(code: str, at: int) -> int:
 
 def _statements(text: str, own: Sequence[tuple[int, str, Define]], known: dict[str, Define]) -> list[_Statement]:
     """The file scope assembler statements of a file, written out or through a macro. `own` is the macros of the file
-    by the offset after each, and `known` those in force before it. It takes in `own` as the text goes on."""
+    by the offset after each, and `known` those in force before it. It takes in `own` as the text goes on.
+    """
     code = strip(text)
     depth = depths(code)
     pending = list(own)

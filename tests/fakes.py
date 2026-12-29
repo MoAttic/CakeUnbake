@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, override
 
 import pytest
 
@@ -19,16 +19,17 @@ class FakeConsole(ConsolePlugin):
     title = "Toy Box"
     abi = Abi("plain", "toy1", True, 32, 32)
     families: ClassVar[dict[str, tuple[str, ...]]] = {"toycc": ("-mtoy",)}
-    asflags = ("-mtoyas",)
+    asflags: tuple[str, ...] = ("-mtoyas",)
 
 
 class Zig(LanguagePlugin):
     name = "zig"
     title = "Zig"
     dialect = "other"
-    suffixes = (".zig", ".zi")
-    headers = (".zi",)
+    suffixes: tuple[str, ...] = (".zig", ".zi")
+    headers: tuple[str, ...] = (".zi",)
 
+    @override
     def argv(
         self, console: ConsolePlugin, toolchain: Toolchain, source: Path, output: Path, includes: Sequence[Path]
     ) -> list[str]:

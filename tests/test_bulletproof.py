@@ -1,5 +1,6 @@
 """The bulletproof guardrails: machine names, pointer hacks, stubs, budgets, phase layout, hygiene, the
-check umbrella and the pre-push hook."""
+check umbrella and the pre-push hook.
+"""
 
 from __future__ import annotations
 
@@ -264,7 +265,8 @@ def test_a_blob_table_stands_for_the_dig_only_without_the_dump(n64_tree: Tree) -
     assert [f.rule for f in structure_findings(project, states)] == ["phase.out-of-order"]
     n64_tree.dump.unlink()
     states = phases(project, n64, [])
-    assert states[0].done and states[0].detail.startswith("1 of 1 versions dug")
+    assert states[0].done
+    assert states[0].detail.startswith("1 of 1 versions dug")
     assert structure_findings(project, states) == []
 
 

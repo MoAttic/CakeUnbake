@@ -203,7 +203,8 @@ def test_span_across_code_and_data_keeps_only_blob_bytes(n64_tree: Tree) -> None
     m, _ = measured(n64_tree, [entry(0x1020, DATA_END + 0x40)])
     assert m.blobs == [["blob_00001020", DATA_END, 0x40, "blob"]]
     for a, b in m.spans["exact"]:
-        assert a >= DATA_END and b <= ROM_END
+        assert a >= DATA_END
+        assert b <= ROM_END
 
 
 def test_decoded_spans_reach_overview_svg(n64_tree: Tree) -> None:

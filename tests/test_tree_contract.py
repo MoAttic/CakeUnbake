@@ -32,7 +32,7 @@ from test_guard import write
 
 from cakeunbake import tsv
 from cakeunbake.guard.lint import budget_table, lint
-from cakeunbake.phase1.model import read_symbols, read_units
+from cakeunbake.phase1.model import Unit, read_symbols, read_units, write_units
 from cakeunbake.project import ProjectError, load
 from cakeunbake.recipe.run import apply_all, renameproof
 from cakeunbake.recipe.steps import Step, append
@@ -68,7 +68,8 @@ def test_a_map_without_region_or_kind_is_refused_by_name(n64_tree: Tree, capsys:
     assert run_n64(n64_tree, "recipe", "status") == 1
     assert run_n64(n64_tree, "recipe", "apply") == 1
     err = capsys.readouterr().err
-    assert "Traceback" not in err and "KeyError" not in err
+    assert "Traceback" not in err
+    assert "KeyError" not in err
     assert err.count("missing columns region, kind") == 3
     assert str(units) in err
 
@@ -105,16 +106,17 @@ def test_recipe_steps_keep_every_extra_column(n64_tree: Tree) -> None:
     assert tsv.columns(folder / "units.tsv") == UNIT_ORDER
     assert tsv.columns(folder / "symbols.tsv") == SYMBOL_ORDER
     units = {u["path"]: u for u in tsv.read(folder / "units.tsv")}
-    assert units["game/player.c"]["binary_name"] == first.path and units["game/player.c"]["object"] == "0"
-    assert units["game/helper.c"]["binary_name"] == first.path and units["game/helper.c"]["start"] == "0x80000420"
+    assert units["game/player.c"]["binary_name"] == first.path
+    assert units["game/player.c"]["object"] == "0"
+    assert units["game/helper.c"]["binary_name"] == first.path
+    assert units["game/helper.c"]["start"] == "0x80000420"
     symbols = {s["name"]: s for s in tsv.read(folder / "symbols.tsv")}
-    assert symbols["PlayerHelper"]["unit"] == "game/helper.c" and symbols["PlayerHelper"]["binding"] == "global"
+    assert symbols["PlayerHelper"]["unit"] == "game/helper.c"
+    assert symbols["PlayerHelper"]["binding"] == "global"
     assert all(s["binding"] == "global" for s in symbols.values())
 
 
 def test_a_rewrite_with_no_file_writes_the_framework_columns_then_the_extras(tmp_path: Path) -> None:
-    from cakeunbake.phase1.model import Unit, write_units
-
     write_units(tmp_path, [Unit("a.c", "main", 0x10, 0x20, "code", (("object", "3"),))])
     assert tsv.columns(tmp_path / "units.tsv") == ["path", "region", "start", "end", "kind", "object"]
     assert read_units(tmp_path) == [Unit("a.c", "main", 0x10, 0x20, "code", (("object", "3"),))]
@@ -125,10 +127,12 @@ def test_a_rewrite_with_no_file_writes_the_framework_columns_then_the_extras(tmp
 
 def site_progress(progress: dict[str, Any]) -> None:
     """The checks the site's progress reader makes: schema 2 carts whose parts fit in the image."""
-    assert progress["schema"] == 2 and isinstance(progress["carts"], list)
+    assert progress["schema"] == 2
+    assert isinstance(progress["carts"], list)
     for cart in progress["carts"]:
         for part in ("code", "data", "functions"):
-            assert isinstance(cart[part]["matched"], int) and isinstance(cart[part]["total"], int)
+            assert isinstance(cart[part]["matched"], int)
+            assert isinstance(cart[part]["total"], int)
             assert 0 <= cart[part]["matched"] <= cart[part]["total"]
         blobs, header = cart["blobs"], cart["header"]
         assert 0 <= blobs["decoded"] <= blobs["decoded"] + blobs["estimate"] <= blobs["total"]
@@ -156,10 +160,16 @@ def site_map(doc: dict[str, Any]) -> None:
     """The checks the site's map reader makes: schema 1, functions, blobs and spans inside the image."""
     assert doc["schema"] == 1
     size = doc["rom_size"]
-    assert size > 0 and isinstance(doc["fns"], list) and isinstance(doc["blobs"], list)
+    assert size > 0
+    assert isinstance(doc["fns"], list)
+    assert isinstance(doc["blobs"], list)
     for name, rom, length, percent, path, line in doc["fns"]:
-        assert isinstance(name, str) and isinstance(percent, float) and 0 <= percent <= 100
-        assert rom >= 0 and length >= 0 and rom + length <= size
+        assert isinstance(name, str)
+        assert isinstance(percent, float)
+        assert 0 <= percent <= 100
+        assert rom >= 0
+        assert length >= 0
+        assert rom + length <= size
         assert path is not None or line is None
         assert line is None or (isinstance(line, int) and line > 0)
     for kind in ("data", "platform"):
@@ -178,12 +188,16 @@ def test_the_n64_report_passes_the_site_reader(n64_tree: Tree) -> None:
     progress = json.loads((root / "progress.json").read_text())
     site_progress(progress)
     cart = progress["carts"][0]
-    assert "kind" not in cart and cart["id"] == "NSYE"
-    assert cart["header"]["name"] == "SYNTHETIC TEST" and cart["header"]["country"] == "North America"
+    assert "kind" not in cart
+    assert cart["id"] == "NSYE"
+    assert cart["header"]["name"] == "SYNTHETIC TEST"
+    assert cart["header"]["country"] == "North America"
     assert cart["header"]["pi"] == {"release": 3, "page_size": 7, "pulse_width": 0x12, "latency": 0x40}
-    assert cart["header"]["bytes"] == 0x1000 and cart["header"]["crc1"] == 0x12345678
+    assert cart["header"]["bytes"] == 0x1000
+    assert cart["header"]["crc1"] == 0x12345678
     code = cart["code"]
-    assert code["total"] == 0x50 and code["matched"] == code["exact"] + code["fuzzy"]
+    assert code["total"] == 0x50
+    assert code["matched"] == code["exact"] + code["fuzzy"]
     assert cart["blobs"]["total"] == cart["rom_size"] - 0x1000 - 0x50 - cart["data"]["total"]
     doc = json.loads((root / "docs" / "Artifacts" / "map-us.json").read_text())
     site_map(doc)
@@ -203,11 +217,13 @@ def test_the_ps2_report_passes_the_site_reader(ps2_tree: Tree) -> None:
     progress = json.loads((root / "progress.json").read_text())
     site_progress(progress)
     cart = progress["carts"][0]
-    assert cart["kind"] == "disc" and cart["id"] == "SLUS-00001"
+    assert cart["kind"] == "disc"
+    assert cart["id"] == "SLUS-00001"
     header = cart["header"]
     assert (header["name"], header["country"], header["release"]) == ("Synthetic2", "North America", "1.00")
     assert header["bytes"] == 52 + 32 * header["segments"]
-    assert cart["data"]["exact"] == 8 and cart["functions"]["matched"] == 2
+    assert cart["data"]["exact"] == 8
+    assert cart["functions"]["matched"] == 2
     site_map(json.loads((root / "docs" / "Artifacts" / "map-us.json").read_text()))
 
 
@@ -273,7 +289,8 @@ def test_a_rule_budget_holds_its_findings(n64_tree: Tree, capsys: pytest.Capture
     out = capsys.readouterr().out
     assert "structure.layout: the versions folder is missing" in out
     assert "2 lint errors and 2 findings under budget" in out
-    assert "phase 2 recreate: open" in out and "2 cheats" in out
+    assert "phase 2 recreate: open" in out
+    assert "2 cheats" in out
 
 
 def test_a_rule_over_its_budget_fails_every_finding(n64_tree: Tree) -> None:
@@ -311,7 +328,7 @@ def test_an_unknown_budget_key_is_refused_by_name() -> None:
 def own_build(root: Path, script: str) -> None:
     write(root, "tools/own_build.py", script)
     with open(root / "cakeunbake.toml", "a") as handle:
-        handle.write(f'\n[proof]\ncommand = ["{sys.executable}", "tools/own_build.py"]\n')
+        handle.write(f'\n[proof]\ncommand = ["{sys.executable}", "-IS", "tools/own_build.py"]\n')
 
 
 def test_renameproof_runs_the_tree_own_build(n64_tree: Tree) -> None:
@@ -319,10 +336,11 @@ def test_renameproof_runs_the_tree_own_build(n64_tree: Tree) -> None:
     root = n64_tree.root
     seed_proof(n64_tree)
     project = load(root)
-    assert project.proof == (sys.executable, "tools/own_build.py", str(n64_tree.dump), "us.z64")
+    assert project.proof == (sys.executable, "-IS", "tools/own_build.py", str(n64_tree.dump), "us.z64")
     append(root / "recipes" / "main.toml", Step("name", {"from": "func_80000420", "to": "PlayerHelper"}))
     lines = renameproof(project, n64, root / "recipes" / "main.toml")
-    assert lines[-1].startswith("renameproof us: ") and "unchanged" in lines[-1]
+    assert lines[-1].startswith("renameproof us: ")
+    assert "unchanged" in lines[-1]
     assert (root / "build" / "own-build.log").read_text() == "built\nbuilt\n"
     assert any(s["name"] == "PlayerHelper" for s in tsv.read(root / "versions" / "us" / "symbols.tsv"))
 
@@ -350,7 +368,8 @@ def test_a_phase_zero_tree_reports_without_build_tables(n64_tree: Tree) -> None:
     assert run_n64(n64_tree, "report") == 0
     cart = json.loads((root / "progress.json").read_text())["carts"][0]
     assert cart["functions"] == {"matched": 0, "exact": 0, "fuzzy": 0, "total": 0}
-    assert cart["data"]["exact"] == 0 and cart["units"] == {"total": 0, "unmapped": 0}
+    assert cart["data"]["exact"] == 0
+    assert cart["units"] == {"total": 0, "unmapped": 0}
     assert cart["code"]["total"] == 0x50
 
 

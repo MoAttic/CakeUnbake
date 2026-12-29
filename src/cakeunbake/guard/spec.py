@@ -600,7 +600,7 @@ def finding_texts(pages: list[Page], out: Path) -> dict[Path, str]:
 
     linked_pages: dict[Path, set[str]] = {p: set() for p in paths}
     linked_findings: dict[Path, set[str]] = {p: set() for p in paths}
-    links_blobs: dict[Path, bool] = {p: False for p in paths}
+    links_blobs: dict[Path, bool] = dict.fromkeys(paths, False)
 
     for path, body in bodies.items():
         here_rel = path.relative_to(out)
@@ -707,6 +707,7 @@ def standalone_sources(root: Path, source: Path | None = None) -> list[Path]:
     return sorted(found)
 
 
+# @PersistentWrite: the pages are tracked files of the tree
 def write_pages(root: Path, sources: list[Path], out: Path, overview: Overview | None = None) -> list[str]:
     """Write the handbook into `out` and delete every generated file the code no longer asks for."""
     pages = build_pages(root, sources)

@@ -32,7 +32,9 @@ def spans(*rows: tuple[str, int, int, str]) -> list[Blob]:
 def test_contiguous_named_spans_cover_the_image_in_any_order() -> None:
     blobs = spans(("b", 0x10, 0x30, "data"), ("a", 0, 0x10, "header"), ("c", 0x30, 0x40, "asset"))
     cov = blob_coverage(blobs, 0x40)
-    assert cov.ok and cov.covered == 0x40 and cov.problems() == []
+    assert cov.ok
+    assert cov.covered == 0x40
+    assert cov.problems() == []
     assert blob_coverage(blobs, None).ok
 
 
@@ -50,21 +52,25 @@ def test_contiguous_named_spans_cover_the_image_in_any_order() -> None:
 )
 def test_each_defect_alone_breaks_coverage(rows: tuple[tuple[str, int, int, str], ...], size: int, text: str) -> None:
     cov = blob_coverage(spans(*rows), size)
-    assert not cov.ok and text in cov.problems()
+    assert not cov.ok
+    assert text in cov.problems()
 
 
 def test_an_unknown_size_still_finds_gaps_inside_the_spans() -> None:
     cov = blob_coverage(spans(("a", 0, 0x10, "x"), ("b", 0x20, 0x30, "x")), None)
-    assert cov.gaps == ((0x10, 0x20),) and cov.size is None
+    assert cov.gaps == ((0x10, 0x20),)
+    assert cov.size is None
 
 
 def test_derived_spans_cover_the_synthetic_cartridge_and_hash_back(n64_tree: Tree) -> None:
     project = load(n64_tree.root)
     program = load_program(n64, project.versions[0])
     blobs = derive_blobs(program)
-    assert blobs[0].name == "header" and blobs[0].start == 0
+    assert blobs[0].name == "header"
+    assert blobs[0].start == 0
     cov = blob_coverage(blobs, len(program.data))
-    assert cov.ok and cov.covered == len(program.data)
+    assert cov.ok
+    assert cov.covered == len(program.data)
     assert n64.digest(roundtrip(program.data, blobs)) == n64.digest(program.data) == n64_tree.digest
     assert {b.kind for b in blobs} >= {"code", "data"}
 
@@ -97,7 +103,8 @@ def test_phase_zero_stays_open_on_a_gap_and_names_it(n64_tree: Tree) -> None:
     build_tree(n64_tree)
     seed_blobs(n64_tree, lambda blobs: blobs[:-1])
     got = states_of(n64_tree)
-    assert not got[0].done and "us gap 0x" in got[0].detail
+    assert not got[0].done
+    assert "us gap 0x" in got[0].detail
     assert not got[4].done
     assert run_cli(n64_tree, "phase", "--require", "0") == 1
 
@@ -108,13 +115,15 @@ def test_phase_zero_stays_open_when_the_spans_do_not_hash_back(n64_tree: Tree) -
     toml = n64_tree.root / "cakeunbake.toml"
     toml.write_text(toml.read_text().replace(n64_tree.digest, "0" * len(n64_tree.digest)))
     got = states_of(n64_tree)[0]
-    assert not got.done and "do not hash back to the hash of record" in got.detail
+    assert not got.done
+    assert "do not hash back to the hash of record" in got.detail
 
 
 def test_a_tree_without_a_blob_table_keeps_its_phase_zero(n64_tree: Tree) -> None:
     build_tree(n64_tree)
     got = states_of(n64_tree)
-    assert got[0].done and "blob tables" not in got[0].detail
+    assert got[0].done
+    assert "blob tables" not in got[0].detail
     assert "data bytes mapped" not in got[1].detail
 
 
@@ -124,7 +133,8 @@ def test_a_receipt_with_no_verdict_keeps_phase_zero_open(n64_tree: Tree) -> None
     for text in ("not json", "[]", json.dumps({"match": "yes"}), json.dumps({})):
         receipt.write_text(text)
         got = states_of(n64_tree)[0]
-        assert not got.done and "holds no match verdict" in got.detail
+        assert not got.done
+        assert "holds no match verdict" in got.detail
 
 
 def test_a_differing_receipt_fails_phase_zero_only_with_a_blob_table(n64_tree: Tree) -> None:
@@ -132,7 +142,8 @@ def test_a_differing_receipt_fails_phase_zero_only_with_a_blob_table(n64_tree: T
     assert states_of(n64_tree)[0].done
     seed_blobs(n64_tree)
     got = states_of(n64_tree)[0]
-    assert not got.done and "the verify receipt says the rebuild differs" in got.detail
+    assert not got.done
+    assert "the verify receipt says the rebuild differs" in got.detail
 
 
 def test_the_blobs_command_writes_then_checks(n64_tree: Tree, capsys: pytest.CaptureFixture[str]) -> None:
@@ -166,7 +177,8 @@ def test_data_units_count_beside_code_and_close_at_full_data_coverage(n64_tree: 
     seed_blobs(n64_tree)
     got = states_of(n64_tree)
     total = 0x40 + 0xFC0 + len(n64_rom()) - 0x1050
-    assert got[1].done and got[4].done
+    assert got[1].done
+    assert got[4].done
     assert "4 data units, 0 unmapped, 0 data symbols with no unit, " in got[1].detail
     assert f"100.00% of {total} data bytes mapped" in got[1].detail
 
@@ -176,21 +188,25 @@ def test_partial_data_coverage_keeps_phase_one_open_with_a_blob_table(n64_tree: 
     seed_blobs(n64_tree)
     got = states_of(n64_tree)
     total = 0x40 + 0xFC0 + len(n64_rom()) - 0x1050
-    assert not got[1].done and f"of {total} data bytes mapped" in got[1].detail
+    assert not got[1].done
+    assert f"of {total} data bytes mapped" in got[1].detail
     assert f"100.00% of {total} data bytes" not in got[1].detail
-    assert got[0].done and not got[4].done
+    assert got[0].done
+    assert not got[4].done
 
 
 def test_a_tree_without_a_blob_table_is_not_held_to_data_bytes(n64_tree: Tree) -> None:
     build_tree(n64_tree)
     got = states_of(n64_tree)
-    assert got[1].done and "1 data units, 0 unmapped, 0 data symbols with no unit" in got[1].detail
+    assert got[1].done
+    assert "1 data units, 0 unmapped, 0 data symbols with no unit" in got[1].detail
 
 
 def test_an_unmapped_data_unit_keeps_phase_one_open(n64_tree: Tree) -> None:
     build_tree(n64_tree, extra_units=(Unit("unmapped/data_80000460.s", "rodata", 0x80000460, 0x80000480, "sdata"),))
     got = states_of(n64_tree)[1]
-    assert not got.done and "2 data units, 1 unmapped" in got.detail
+    assert not got.done
+    assert "2 data units, 1 unmapped" in got.detail
 
 
 def test_asset_blobs_are_cut_out_of_the_data_total(n64_tree: Tree) -> None:
@@ -204,7 +220,8 @@ def test_asset_blobs_are_cut_out_of_the_data_total(n64_tree: Tree) -> None:
     seed_blobs(n64_tree, retype)
     got = states_of(n64_tree)
     total = 0x40 + 0xFC0 + 0x10
-    assert got[0].done and got[1].done
+    assert got[0].done
+    assert got[1].done
     assert f"100.00% of {total} data bytes mapped" in got[1].detail
 
 
@@ -214,6 +231,9 @@ def test_data_symbols_need_a_mapped_unit() -> None:
     assert data_coverage(units, placed, None, False).complete
     loose = [*placed, Symbol("gC", 0x14, 4, "data", "unmapped/x.s"), Symbol("gD", 0x18, 4, "data", "")]
     got = data_coverage(units, loose, None, False)
-    assert got.unplaced_symbols == 2 and not got.complete and got.units == 1
+    assert got.unplaced_symbols == 2
+    assert not got.complete
+    assert got.units == 1
     gone = data_coverage([Unit("unmapped/d.s", ".data", 0, 4, "bss")], [], None, False)
-    assert gone.unmapped == 1 and not gone.complete
+    assert gone.unmapped == 1
+    assert not gone.complete

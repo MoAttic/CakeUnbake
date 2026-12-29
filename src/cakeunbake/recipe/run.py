@@ -37,6 +37,7 @@ def _tracked_roots(project: Project) -> list[Path]:
     return [p for p in (project.src, *project.include, project.root / "versions") if p.is_dir()]
 
 
+# @PersistentWrite: a stopped proof leaves the copy to restore the tree from
 def renameproof(project: Project, plugin: ConsolePlugin, recipe: Path) -> list[str]:
     """Apply the pending steps only when every version proves the same bytes and exact functions after them."""
     steps: list[Step] = [s for s in load(recipe) if status(project, s) == "pending"]
@@ -72,6 +73,7 @@ def _compare(before: list[Proof], after: list[Proof]) -> list[str]:
     return problems
 
 
+# @PersistentWrite: the tree gets back the files it had before the proof
 def _restore(roots: list[Path], saved: Path) -> None:
     for i, root in enumerate(roots):
         shutil.rmtree(root)

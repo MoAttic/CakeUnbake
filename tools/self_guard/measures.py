@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterable
 
 from self_guard.config import Config, Limits
 from self_guard.finding import Finding
@@ -89,7 +89,7 @@ def _cost(parent: ast.AST, node: ast.AST, depth: int) -> int:
     return _cost_all(node, ast.iter_child_nodes(node), depth + isinstance(node, ast.Lambda))
 
 
-def _cost_all(parent: ast.AST, nodes: Iterator[ast.AST] | list[ast.expr | ast.stmt] | list[ast.AST], depth: int) -> int:
+def _cost_all(parent: ast.AST, nodes: Iterable[ast.AST], depth: int) -> int:
     return sum(_cost(parent, node, depth) for node in nodes)
 
 

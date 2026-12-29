@@ -9,7 +9,7 @@ CRCs checked.
 from __future__ import annotations
 
 import argparse
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from cakeunbake.plugin import Abi, ConsolePlugin, Library, PluginError
 from cakeunbake.program import Program, Region
@@ -43,8 +43,8 @@ class N64Plugin(ConsolePlugin):
         "ido": ("-c", "-G0", "-non_shared", "-mips2", "-Xcpluscomm"),
         "gcc": ("-G0", "-mips3", "-mgp32", "-mfp32", "-EB", "-mabi=32", "-fno-PIC", "-mno-abicalls"),
     }
-    asflags = ("-EB", "-march=vr4300", "-mabi=32", "-G0", "--no-pad-sections")
-    libraries = (
+    asflags: tuple[str, ...] = ("-EB", "-march=vr4300", "-mabi=32", "-G0", "--no-pad-sections")
+    libraries: tuple[Library, ...] = (
         Library(
             folder="lib/ultra",
             names=("bcopy", "bzero", "bcmp", "sprintf", "_Printf", "_Litob", "_Ldtob", "sqrtf", "sinf", "cosf"),
@@ -54,9 +54,11 @@ class N64Plugin(ConsolePlugin):
         Library(folder="lib/nusys", patterns=(r"^nu[A-Z]",), path_marks=("nusys/",)),
     )
 
+    @override
     def register_cli(self, subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         cli.register(subparsers)
 
+    @override
     def image_name(self, version: Version, program: Program) -> str:
         if not version.image:
             raise PluginError(
@@ -65,6 +67,7 @@ class N64Plugin(ConsolePlugin):
             )
         return version.image
 
+    @override
     def header(self, version: Version, program: Program, title: str) -> dict[str, Any]:
         head = RomHeader.read(program.data)
         return {
@@ -81,6 +84,7 @@ class N64Plugin(ConsolePlugin):
             "version": head.version,
         }
 
+    @override
     def unpack(self, dump: bytes, version: Version) -> Program:
         data, order = to_z64(dump)
         head = RomHeader.read(data)

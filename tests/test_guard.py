@@ -14,12 +14,12 @@ from cakeunbake.guard.cheats import (
     pad_access_hits,
     pad_struct_hits,
     raw_file_name,
-    struct_defs,
     stub_reason,
     taints,
     temp_hits,
     type_names,
 )
+from cakeunbake.guard.fields import struct_defs
 from cakeunbake.guard.lint import RULES, docblock, lint, matches_case, param_names, returns_value
 from cakeunbake.guard.phase import PhaseState, blockers, gate_lines, phases
 from cakeunbake.guard.ratchet import changed_lines, ratchet
@@ -41,7 +41,8 @@ def test_strip_keeps_lines_and_blanks_literals() -> None:
     text = 'int a; // asm("x")\nchar *s = "__asm__(";\n/* FAKEMATCH\n */ int b;\n'
     code = strip(text)
     assert code.count("\n") == text.count("\n")
-    assert "asm" not in code and "FAKEMATCH" not in code
+    assert "asm" not in code
+    assert "FAKEMATCH" not in code
     assert "int b;" in code
 
 
@@ -146,7 +147,9 @@ def test_lint_walks_a_directory_path(n64_tree: Tree, capsys: pytest.CaptureFixtu
     (root / "src" / "game" / "notes.txt").write_text("not source\n")
     assert run_cli(n64_tree, "lint", str(root / "src" / "game"), str(unit)) == 1
     out = capsys.readouterr().out
-    assert "src/game/deep/bad.c:4: naming.function" in out and "skipped.c" not in out and "notes.txt" not in out
+    assert "src/game/deep/bad.c:4: naming.function" in out
+    assert "skipped.c" not in out
+    assert "notes.txt" not in out
     assert "lint: 2 files," in out
     (root / "src" / "empty").mkdir()
     assert run_cli(n64_tree, "lint", str(root / "src" / "empty")) == 0
@@ -274,10 +277,12 @@ def test_lint_rules_on_a_tree(n64_tree: Tree) -> None:
     assert ("src/game/actor.c", "header.owner") in found
     assert ("include/game/b.h", "header.duplicate") in found
     assert ("src/game/BadFile.c", "naming.file") in found
-    assert ("src/game/hand.s", "cheat.macro") in found and ("src/game/hand.s", "cheat.raw-word") in found
+    assert ("src/game/hand.s", "cheat.macro") in found
+    assert ("src/game/hand.s", "cheat.raw-word") in found
     assert not any(f.path.startswith("src/lib/") for f in report.findings)
     assert not any("osSetTime" in f.message for f in report.findings)
-    assert report.counts["func_"] == 1 and report.counts["D_"] == 1
+    assert report.counts["func_"] == 1
+    assert report.counts["D_"] == 1
     assert report.lines()[-1].startswith("lint: 7 files,")
 
 
@@ -415,7 +420,8 @@ def test_a_finished_tree_opens_every_phase_and_both_gates(n64_tree: Tree) -> Non
     assert "100.00% of 2 functions and 100.00% of 80 code bytes compile as fuzzy or exact C" in got[1].detail
     assert got[4].detail == "Recomp unlocked yes, Exact Native Port unlocked yes"
     states = list(got.values())
-    assert blockers(states, "recomp") == [] and blockers(states, "native") == []
+    assert blockers(states, "recomp") == []
+    assert blockers(states, "native") == []
     assert gate_lines(states, "recomp") == ["Recomp: unlocked"]
     assert run_cli(n64_tree, "phase", "--unlock", "native") == 0
     assert run_cli(n64_tree, "phase", "--require", "4") == 0
@@ -424,8 +430,10 @@ def test_a_finished_tree_opens_every_phase_and_both_gates(n64_tree: Tree) -> Non
 def test_phase_zero_needs_a_dig(n64_tree: Tree) -> None:
     build_tree(n64_tree, dug=False)
     got = states_of(n64_tree)
-    assert not got[0].done and "0 of 1 versions dug" in got[0].detail
-    assert not got[1].done and got[1].detail.startswith("1 of 1 versions mapped")
+    assert not got[0].done
+    assert "0 of 1 versions dug" in got[0].detail
+    assert not got[1].done
+    assert got[1].detail.startswith("1 of 1 versions mapped")
     assert "Recomp unlocked no" in got[4].detail
 
 
@@ -439,7 +447,8 @@ def test_partial_code_keeps_recomp_shut(n64_tree: Tree, capsys: pytest.CaptureFi
     capsys.readouterr()
     assert run_cli(n64_tree, "phase", "--unlock", "recomp") == 1
     out = capsys.readouterr().out
-    assert "Recomp: refused, the code is partial or unproven" in out and "phase 1 map: open" in out
+    assert "Recomp: refused, the code is partial or unproven" in out
+    assert "phase 1 map: open" in out
 
 
 def test_an_uncompiled_function_keeps_recomp_shut(n64_tree: Tree) -> None:
@@ -452,13 +461,15 @@ def test_an_uncompiled_function_keeps_recomp_shut(n64_tree: Tree) -> None:
 def test_an_unmapped_unit_keeps_recomp_shut(n64_tree: Tree) -> None:
     build_tree(n64_tree, extra_units=(Unit("unmapped/main_80000450.s", "main", 0x80000460, 0x80000470, "code"),))
     got = states_of(n64_tree)
-    assert "1 unmapped units" in got[1].detail and not got[1].done
+    assert "1 unmapped units" in got[1].detail
+    assert not got[1].done
 
 
 def test_fuzzy_code_opens_recomp_but_not_the_native_port(n64_tree: Tree) -> None:
     build_tree(n64_tree, states=("fuzzy", "exact"), verified=False)
     got = states_of(n64_tree)
-    assert got[1].done and got[2].done
+    assert got[1].done
+    assert got[2].done
     assert not got[3].done
     assert "50.00% of 2 functions exact" in got[3].detail
     assert got[4].detail == "Recomp unlocked yes, Exact Native Port unlocked no"
@@ -470,7 +481,9 @@ def test_fuzzy_code_opens_recomp_but_not_the_native_port(n64_tree: Tree) -> None
 def test_a_hash_mismatch_keeps_proof_open(n64_tree: Tree) -> None:
     build_tree(n64_tree, verified=False)
     got = states_of(n64_tree)
-    assert got[2].done and not got[3].done and "0 of 1 versions match their hash" in got[3].detail
+    assert got[2].done
+    assert not got[3].done
+    assert "0 of 1 versions match their hash" in got[3].detail
 
 
 OFFENDERS = {
@@ -490,7 +503,10 @@ def test_each_recreation_offender_alone_keeps_phase_two_open(n64_tree: Tree, lab
     rel, text = OFFENDERS[label]
     write(n64_tree.root, rel, text)
     got = states_of(n64_tree)
-    assert got[1].done and not got[2].done and not got[3].done and not got[4].done
+    assert got[1].done
+    assert not got[2].done
+    assert not got[3].done
+    assert not got[4].done
     assert f"1 {label}" in got[2].detail
     assert got[4].detail == "Recomp unlocked yes, Exact Native Port unlocked no"
 
@@ -499,12 +515,14 @@ def test_a_missing_owner_include_and_a_duplicate_type_keep_phase_two_open(n64_tr
     build_tree(n64_tree)
     write(n64_tree.root, "src/game/extra.c", "void Extra(void) {\n}\n", owned=False)
     got = states_of(n64_tree)
-    assert not got[2].done and "1 missing owner includes" in got[2].detail
+    assert not got[2].done
+    assert "1 missing owner includes" in got[2].detail
     build_tree(n64_tree)
     write(n64_tree.root, "include/game/a.h", "typedef struct { s32 x; } Vec;\n")
     write(n64_tree.root, "include/game/b.h", "typedef struct { s32 x; } Vec;\n")
     got = states_of(n64_tree)
-    assert not got[2].done and "1 duplicate types" in got[2].detail
+    assert not got[2].done
+    assert "1 duplicate types" in got[2].detail
 
 
 def test_a_budgeted_finding_still_keeps_phase_two_open(n64_tree: Tree) -> None:
@@ -513,13 +531,15 @@ def test_a_budgeted_finding_still_keeps_phase_two_open(n64_tree: Tree) -> None:
     with open(n64_tree.root / "cakeunbake.toml", "a") as handle:
         handle.write('\n[guard.budget]\n"style.decompiler-temp" = 5\n')
     got = states_of(n64_tree)
-    assert not got[2].done and "0 lint errors and 1 findings under budget" in got[2].detail
+    assert not got[2].done
+    assert "0 lint errors and 1 findings under budget" in got[2].detail
 
 
 def test_a_placeholder_symbol_keeps_phase_two_open(n64_tree: Tree) -> None:
     build_tree(n64_tree, names=("func_80000400", "EnemyThink"))
     got = states_of(n64_tree)
-    assert not got[2].done and "1 placeholders" in got[2].detail
+    assert not got[2].done
+    assert "1 placeholders" in got[2].detail
 
 
 def test_a_pending_recipe_step_keeps_phase_two_open(n64_tree: Tree) -> None:
@@ -527,27 +547,33 @@ def test_a_pending_recipe_step_keeps_phase_two_open(n64_tree: Tree) -> None:
     recipe = n64_tree.root / "recipes" / "main.toml"
     append(recipe, Step("move", {"from": "game/player.c", "to": "game/hero.c"}))
     pending = phases(load(n64_tree.root), n64, [recipe])
-    assert not pending[2].done and "1 steps pending" in pending[2].detail
+    assert not pending[2].done
+    assert "1 steps pending" in pending[2].detail
 
 
 def test_an_empty_source_tree_is_not_recreated(n64_tree: Tree) -> None:
     build_tree(n64_tree, source=None)
     got = states_of(n64_tree)
-    assert not got[2].done and got[2].detail.startswith("0 source files")
+    assert not got[2].done
+    assert got[2].detail.startswith("0 source files")
 
 
 def test_a_cheat_blocks_proof_even_under_budget(n64_tree: Tree) -> None:
     build_tree(n64_tree)
     write(n64_tree.root, "src/game/extra.c", 'void Extra(void) { __asm__("nop"); }\n')
     got = states_of(n64_tree)
-    assert not got[2].done and not got[3].done and "1 cheats" in got[3].detail
+    assert not got[2].done
+    assert not got[3].done
+    assert "1 cheats" in got[3].detail
     assert "1 lint errors and 0 findings under budget" in got[2].detail
 
 
 def test_a_raw_filename_in_the_map_keeps_phase_two_open(n64_tree: Tree) -> None:
     build_tree(n64_tree, unit="code_80000400.c")
     got = states_of(n64_tree)
-    assert got[1].done and not got[2].done and "1 raw filenames" in got[2].detail
+    assert got[1].done
+    assert not got[2].done
+    assert "1 raw filenames" in got[2].detail
 
 
 # The touched function ratchet.
@@ -614,7 +640,8 @@ def test_the_ratchet_counts_a_second_smell_in_an_already_smelly_function(n64_tre
     root = legacy_tree(n64_tree)
     write(root, "src/game/legacy.c", LEGACY_C.replace("s32 temp_a0 = arg0;", "s32 temp_a0 = arg0; s32 temp_a1;"))
     out = ratchet_of(root)
-    assert len(out) == 1 and "function Old gains 1 new style.decompiler-temp (was 5, now 6)" in out[0]
+    assert len(out) == 1
+    assert "function Old gains 1 new style.decompiler-temp (was 5, now 6)" in out[0]
 
 
 def test_the_ratchet_reads_a_new_cheat_and_a_new_placeholder(n64_tree: Tree) -> None:
@@ -637,7 +664,8 @@ def test_the_ratchet_holds_a_new_function_and_a_new_file_to_zero(n64_tree: Tree)
         ("src/game/sub_0040.c", "ratchet.naming.raw-file"),
         ("src/game/untracked.c", "ratchet.style.local-pad-struct"),
     ]
-    assert any("function Fresh" in o for o in out) and any("file gains" in o for o in out)
+    assert any("function Fresh" in o for o in out)
+    assert any("file gains" in o for o in out)
 
 
 def test_the_ratchet_reads_a_staged_new_file_against_an_older_ref(n64_tree: Tree) -> None:
@@ -709,7 +737,8 @@ def test_pad_access_is_a_lint_rule_for_sources_and_headers_with_a_budget(n64_tre
     with open(root / "cakeunbake.toml", "a") as handle:
         handle.write('\n[guard.budget]\n"style.pad-access" = 2\n')
     held = [f for f in lint(load(root), n64).findings if f.rule == "style.pad-access"]
-    assert len(held) == 2 and not any(f.error for f in held)
+    assert len(held) == 2
+    assert not any(f.error for f in held)
 
 
 def test_a_unit_that_defines_a_function_includes_its_owning_header(n64_tree: Tree) -> None:
@@ -743,8 +772,10 @@ def test_a_type_has_one_canonical_header(n64_tree: Tree) -> None:
     found = [(f.path, f.line, f.message.split(" ")[0]) for f in lint(load(root), n64).findings]
     dupes = sorted(x for x in found if x[2] in ("Actor", "Mode", "Hook"))
     assert [d for d in dupes if d[0] == "include/game/a.h"] == []
-    assert ("include/game/b.h", 1, "Actor") in dupes and ("include/game/b.h", 4, "Hook") not in dupes
-    assert ("include/game/c.h", 1, "Mode") in dupes and ("include/game/c.h", 2, "Hook") in dupes
+    assert ("include/game/b.h", 1, "Actor") in dupes
+    assert ("include/game/b.h", 4, "Hook") not in dupes
+    assert ("include/game/c.h", 1, "Mode") in dupes
+    assert ("include/game/c.h", 2, "Hook") in dupes
     assert ("include/game/c.h", 4, "Fwd") not in dupes
     assert not any(f.path == "include/game/d.h" for f in lint(load(root), n64).findings)
     rules = [f.rule for f in lint(load(root), n64).findings]
@@ -923,7 +954,9 @@ def test_a_missing_or_blank_return_is_refused(n64_tree: Tree) -> None:
 
 
 def test_parameter_names_are_read_from_every_declarator_form() -> None:
-    assert param_names("void") == [] and param_names("") == [] and param_names("...") == []
+    assert param_names("void") == []
+    assert param_names("") == []
+    assert param_names("...") == []
     assert param_names("const Foo *a, u8 b[4], void (*cb)(int, int), unsigned c, struct S *d") == [
         "a",
         "b",
@@ -938,8 +971,11 @@ def test_the_return_type_decides_the_return_tag() -> None:
     def value_of(src: str) -> bool:
         return returns_value(next(d for d in definitions(strip(src)) if d.body))
 
-    assert not value_of("static void F(void) {}") and not value_of("static inline void F(void) {}")
-    assert value_of("void *F(void) {}") and value_of("s32 F(void) {}") and value_of("static const char *F(void) {}")
+    assert not value_of("static void F(void) {}")
+    assert not value_of("static inline void F(void) {}")
+    assert value_of("void *F(void) {}")
+    assert value_of("s32 F(void) {}")
+    assert value_of("static const char *F(void) {}")
 
 
 def test_the_sdk_under_lib_is_left_alone(n64_tree: Tree) -> None:
@@ -996,4 +1032,6 @@ def test_the_ratchet_holds_a_new_undocumented_function_and_file(n64_tree: Tree) 
     commit_all(root)
     write(root, "src/game/new.c", "void Fresh(void) {\n}\n", docs=False)
     out = ratchet_of(root)
-    assert len(out) == 1 and "src/game/new.c" in out[0] and "function Fresh" in out[0]
+    assert len(out) == 1
+    assert "src/game/new.c" in out[0]
+    assert "function Fresh" in out[0]

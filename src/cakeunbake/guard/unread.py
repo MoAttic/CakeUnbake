@@ -144,7 +144,7 @@ class Slots:
         if self._tree is None:
             read = self._readers.tree()
             if read is None:
-                raise Unproven("code is still assembly, so a reader may not be written yet")
+                raise Unproven("code is still assembly, so a reader of the slot may still be missing")
             tree = _Tree(Layouts([code for _, code in read]))
             for path, code in read:
                 tree.read(path.relative_to(self._root).as_posix(), code)

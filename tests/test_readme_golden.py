@@ -13,23 +13,23 @@ from cakeunbake_n64 import plugin as n64
 GOLDEN = (Path(__file__).parent / "golden" / "decomp-readme.golden").read_text(encoding="utf-8")
 RESTORATION = (
     '<p align="center">\n'
-    '  <a href="https://github.com/MoAttic/MonkeyWars">\n'
-    '    <img src="Docs/monkeywars-restoration-banner.png" width="540" alt="See the restoration effort: MonkeyWars">\n'
+    '  <a href="https://github.com/example/sample-port">\n'
+    '    <img src="Docs/sample-restoration-banner.png" width="540" alt="See the restoration effort: Sample Port">\n'
     "  </a>\n"
     "</p>\n\n"
 )
 
 # version, rom size, platform header bytes, code, data, functions, blobs, cartridge id, region, description, sha256
 CARTS = [
-    ("de", 8387905, 36288, 1109496, 254445, 4250, 6987676, "NUS-NRWD-0", "Germany", "Censored German release.",
+    ("de", 8387905, 36288, 1109496, 254445, 4250, 6987676, "NUS-NSQD-0", "Germany", "Censored German release.",
      "9dc401252bacb2ad7412ef003f97f28cb225d76b3cc76f430fbc27fa05067ca8"),
-    ("eu", 8388046, 20192, 1114888, 346734, 4254, 6906232, "NUS-NRWP-0", "Europe", "PAL release.",
+    ("eu", 8388046, 20192, 1114888, 346734, 4254, 6906232, "NUS-NSQP-0", "Europe", "PAL release.",
      "d763cbbe485a5f9e1b7be97d5ac16735087e23d0bb62c05dc844e01b7e1156d1"),
-    ("eu-x", 8388007, 20192, 1115600, 251419, 4256, 7000796, "NUS-NRWX-0", "Europe", "PAL multi-language release.",
+    ("eu-x", 8388007, 20192, 1115600, 251419, 4256, 7000796, "NUS-NSQX-0", "Europe", "PAL multi-language release.",
      "511f6c876586bf401faf01a270c67f26fcb7db55ed3f35759c71ab15a29de750"),
-    ("us", 8388039, 20192, 1178308, 190027, 4337, 6999512, "NUS-NRWE-0", "North America",
+    ("us", 8388039, 20192, 1178308, 190027, 4337, 6999512, "NUS-NSQE-0", "North America",
      "First NTSC release (black cartridge).", "0433043aaba2649bdd1fe717c4020550ac663c0362527aa082490f5977a3e46b"),
-    ("us-rev1", 8386789, 20192, 1133540, 234917, 4355, 6998140, "NUS-NRWE-1", "North America",
+    ("us-rev1", 8386789, 20192, 1133540, 234917, 4355, 6998140, "NUS-NSQE-1", "North America",
      "Revised NTSC release (grey cartridge).", "5dfbae59e4a3860b740ccbb28f33aad624315e30bfca6d60abd62d12a89e0089"),
 ]  # fmt: skip
 
@@ -58,20 +58,20 @@ def project(**extra: Any) -> Project:
     root = Path("/nonexistent")
     base = Project(
         root=root,
-        name="nrw",
+        name="sample",
         console="n64",
         versions=[],
         src=root / "src",
         include=[],
         asm=root / "asm",
         build=root / "build",
-        title="Turok: Rage Wars",
+        title="Sample Quest",
         platform="Nintendo 64",
         docs_dir="Docs",
         map_version="us-rev1",
-        map_link="https://itsmo.me/attic/cake-unbake/nrw/",
+        map_link="https://itsmo.me/attic/cake-unbake/sample/",
         dependencies=(
-            ("GCC 2.8.1", "https://github.com/pmret/gcc-papermario"),
+            ("GCC 2.8.1", "https://github.com/example/gcc-2.8.1"),
             ("abumas", "https://github.com/MoAttic/AbuMasN64"),
         ),
     )
@@ -84,9 +84,9 @@ def render(**extra: Any) -> str:
 
 def test_the_readme_matches_the_golden_byte_for_byte_with_the_restoration_block() -> None:
     made = render(
-        restoration_link="https://github.com/MoAttic/MonkeyWars",
-        restoration_image="Docs/monkeywars-restoration-banner.png",
-        restoration_alt="See the restoration effort: MonkeyWars",
+        restoration_link="https://github.com/example/sample-port",
+        restoration_image="Docs/sample-restoration-banner.png",
+        restoration_alt="See the restoration effort: Sample Port",
     )
     assert made.encode("utf-8") == GOLDEN.encode("utf-8")
 

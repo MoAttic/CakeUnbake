@@ -5,9 +5,9 @@ from __future__ import annotations
 import ast
 import io
 import tokenize
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cache, cached_property
 from pathlib import Path
 
 from self_guard.config import Config
@@ -44,6 +44,11 @@ class PythonFile(TextFile):
             raise GuardError(f"{self.path}:{error.lineno}: {error.msg}") from error
 
     @cached_property
+    def nodes(self) -> tuple[ast.AST, ...]:
+        """Every node of the tree, an outer one before the ones inside it."""
+        return tuple(ast.walk(self.tree))
+
+    @cached_property
     def comments(self) -> dict[int, str]:
         """The text of the comment on each line that has one."""
         tokens = tokenize.generate_tokens(io.StringIO(self.text).readline)
@@ -52,13 +57,13 @@ class PythonFile(TextFile):
     @cached_property
     def functions(self) -> list[Function]:
         """Every function and method, nested ones included."""
-        return [node for node in ast.walk(self.tree) if isinstance(node, FUNCTIONS)]
+        return [node for node in self.nodes if isinstance(node, FUNCTIONS)]
 
     @cached_property
     def docstrings(self) -> set[int]:
         """The `id` of each docstring node."""
-        owners = [self.tree, *(node for node in ast.walk(self.tree) if isinstance(node, SCOPES))]
-        return {id(owner.body[0].value) for owner in owners if has_docstring(owner)}
+        owners = [self.tree, *(node for node in self.nodes if isinstance(node, SCOPES))]
+        return {id(text) for owner in owners if (text := docstring_of(owner)) is not None}
 
 
 @dataclass(frozen=True)
@@ -77,21 +82,31 @@ class Tree:
         return [*self.source, *self.tests]
 
 
-def has_docstring(owner: ast.AST) -> bool:
-    """True when a module, class or function starts with a docstring."""
+def docstring_of(owner: ast.AST) -> ast.Constant | None:
+    """The docstring a module, class or function starts with."""
     body = getattr(owner, "body", None)
     first = body[0] if isinstance(body, list) and body else None
-    return isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str)
+    if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+        return first.value
+    return None
 
 
-def own_nodes(function: ast.AST) -> Iterator[ast.AST]:
+def has_docstring(owner: ast.AST) -> bool:
+    """True when a module, class or function starts with a docstring."""
+    return docstring_of(owner) is not None
+
+
+@cache
+def own_nodes(function: ast.AST) -> tuple[ast.AST, ...]:
     """The nodes below a function, without the inside of a function or class nested in it."""
+    found: list[ast.AST] = []
     waiting = list(ast.iter_child_nodes(function))
     while waiting:
         node = waiting.pop()
-        yield node
+        found.append(node)
         if not isinstance(node, SCOPES):
             waiting.extend(ast.iter_child_nodes(node))
+    return tuple(found)
 
 
 def dotted(node: ast.AST) -> str:

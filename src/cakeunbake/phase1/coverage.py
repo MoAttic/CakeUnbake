@@ -110,7 +110,8 @@ def blob_coverage(blobs: Sequence[Blob], size: int | None) -> Coverage:
 
 def derive_blobs(program: Program) -> list[Blob]:
     """The spans of an image from its regions: a header, one span per region with bytes, and a blob for every byte
-    no region covers. The result has no gap, so a tree starts from it and renames or splits what it learns."""
+    no region covers. The result has no gap, so a tree starts from it and renames or splits what it learns.
+    """
     spans = sorted((r for r in program.regions if not r.nobits and r.size > 0), key=lambda r: r.offset)
     out: list[Blob] = []
     cursor = 0
@@ -170,7 +171,8 @@ def load_if_dumped(plugin: ConsolePlugin, version: Version) -> Program | None:
 
 def check_blobs(project: Project, plugin: ConsolePlugin, version: Version, program: Program | None) -> BlobCheck:
     """A tree with a blob table must map every byte, hash back to the hash of record, and not hold a verify receipt
-    that says the rebuild differs. Any verify receipt must carry a match verdict. A tree with neither is not asked."""
+    that says the rebuild differs. Any verify receipt must carry a match verdict. A tree with neither is not asked.
+    """
     folder = project.version_dir(version.name)
     receipt_path = project.build / version.name / "verify.json"
     tracked, receipt = blobs_path(folder).is_file(), receipt_path.is_file()
@@ -245,7 +247,8 @@ def data_coverage(
 ) -> DataCoverage:
     """Data units are placed and every data symbol sits in a mapped unit. With `strict` and a loaded program, the
     data regions (data, rodata, sdata and bss) are covered by data units. Asset and media blob spans, given by file
-    offset in `external`, are cut out of the regions first: they stay blobs until Phase 3."""
+    offset in `external`, are cut out of the regions first: they stay blobs until Phase 3.
+    """
     data_units = [u for u in units if u.kind in DATA_KINDS]
     unmapped = sum(1 for u in data_units if u.path.startswith("unmapped/"))
     mapped_paths = {u.path for u in units if not u.path.startswith("unmapped/")}

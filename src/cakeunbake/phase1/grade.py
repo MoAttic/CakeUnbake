@@ -13,7 +13,8 @@ from cakeunbake.project import Project
 def grade(project: Project, rows: list[dict[str, str]], taints: TaintCache) -> list[dict[str, str]]:
     """The measured function rows, with each exact row of a function that is not clean source turned fuzzy.
 
-    A demoted row keeps its score. The given rows are left as they are."""
+    A demoted row keeps its score. The given rows are left as they are.
+    """
     dirty: dict[str, dict[str, list[str]]] = {}
     out = []
     for row in rows:

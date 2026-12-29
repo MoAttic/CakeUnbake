@@ -77,7 +77,8 @@ class ConsolePlugin:
 
     def header(self, version: Version, program: Program, title: str) -> dict[str, Any]:
         """The header block of the image for the progress cart: its byte count under `bytes` and its parsed
-        fields, never its bytes. `title` is the project title, for an image that names no title of its own."""
+        fields, never its bytes. `title` is the project title, for an image that names no title of its own.
+        """
         raise PluginError(f"the {self.name} plugin writes no report header")
 
     def container_spans(self, program: Program, unclaimed: list[tuple[int, int]]) -> list[tuple[int, int]]:

@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 from test_readme_golden import render
 
-from cakeunbake.guard.readme import KOFI, check
+from cakeunbake.guard.readme import check
+from cakeunbake.phase1.report import KOFI
 
 GOLDEN = (Path(__file__).parent / "golden" / "decomp-readme.golden").read_text(encoding="utf-8")
 CARD = GOLDEN[GOLDEN.index('<p align="center">\n  <a href=') : GOLDEN.index("## Progress")]
@@ -50,13 +51,13 @@ def test_a_missing_readme_is_a_finding(tmp_path: Path) -> None:
 
 
 def test_a_title_that_does_not_end_in_decompilation_fails(tmp_path: Path) -> None:
-    assert "readme.title" in rules(GOLDEN.replace("Rage Wars decompilation", "Rage Wars"), tmp_path)
+    assert "readme.title" in rules(GOLDEN.replace("Sample Quest decompilation", "Sample Quest"), tmp_path)
 
 
 def test_an_intro_that_names_another_title_or_has_another_shape_fails(tmp_path: Path) -> None:
-    other = GOLDEN.replace("decompilation of *Turok: Rage Wars*", "decompilation of *Other*")
+    other = GOLDEN.replace("decompilation of *Sample Quest*", "decompilation of *Other*")
     assert rules(other, tmp_path / "a") == ["readme.intro"]
-    free = GOLDEN.replace("A matching decompilation of *Turok: Rage Wars* for the Nintendo 64.", "Work in progress.")
+    free = GOLDEN.replace("A matching decompilation of *Sample Quest* for the Nintendo 64.", "Work in progress.")
     assert rules(free, tmp_path / "b") == ["readme.intro"]
 
 

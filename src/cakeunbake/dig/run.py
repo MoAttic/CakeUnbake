@@ -104,6 +104,7 @@ def merge_procedures(found: dict[str, Found]) -> list[Procedure]:
     return [best[a] for a in sorted(best)]
 
 
+# @PersistentWrite: the later phases read the tables of the dig
 def dig(given: DigInput, out: Path) -> list[str]:
     """Run the dig and write its files into `out`. Returns the report, one line per step."""
     out.mkdir(parents=True, exist_ok=True)

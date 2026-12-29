@@ -12,6 +12,7 @@ from self_guard.config import Config, load
 from self_guard.finding import Finding, GuardError
 from self_guard.source import Tree, read_tree
 
+UTF8 = "utf-8"
 RULES = (measures, expressions, duplicate, graph, boundary, effects, words, testrules)
 
 
@@ -33,7 +34,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _held(root: Path, config: Config) -> dict[tuple[str, str], int]:
     try:
-        return baseline.parse((root / config.baseline).read_text(encoding="utf-8"))
+        return baseline.parse((root / config.baseline).read_text(encoding=UTF8))
     except OSError as error:
         raise GuardError(f"{config.baseline} cannot be read: {error}") from error
 
@@ -43,7 +44,7 @@ def _shrink(root: Path, config: Config, findings: list[Finding], held: baseline.
     real = baseline.count(findings)
     lower = {key: min(limit, real[key]) for key, limit in held.items() if key in real}
     # @PersistentWrite: the baseline is a tracked file that a person asked to lower
-    (root / config.baseline).write_text(baseline.render(lower), encoding="utf-8")
+    (root / config.baseline).write_text(baseline.render(lower), encoding=UTF8)
     return baseline.compare(findings, lower, config.never_baselined)
 
 
@@ -67,7 +68,7 @@ def _check_lines(root: Path, options: argparse.Namespace) -> list[str]:
         return against(root, config, options.against)
     findings = check(read_tree(root, config), config)
     if options.ruff:
-        findings += ruff.parse(options.ruff.read_text(encoding="utf-8"), root)
+        findings += ruff.parse(options.ruff.read_text(encoding=UTF8), root)
     if options.baseline:
         counts = baseline.count(one for one in findings if not baseline.is_never(one.rule, config.never_baselined))
         sys.stdout.write(baseline.render(counts))
