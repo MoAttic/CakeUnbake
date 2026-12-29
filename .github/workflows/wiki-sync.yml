@@ -32,9 +32,9 @@ jobs:
           set -eu
           wiki_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
           rm -rf /tmp/wiki-mirror
-          if ! git clone --depth 1 "$wiki_url" /tmp/wiki-mirror 2>/dev/null; then
-            echo "GitHub Wiki is not initialized yet; initialize once in the GitHub Wiki tab to activate mirroring."
-            exit 0
+          if ! git clone --depth 1 "$wiki_url" /tmp/wiki-mirror; then
+            echo "::error::Cannot clone the GitHub Wiki. A wiki with no first page does not exist: create one page in the Wiki tab of ${GITHUB_REPOSITORY}, then run this workflow again."
+            exit 1
           fi
           find /tmp/wiki-mirror -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
           cp -R docs/. /tmp/wiki-mirror/

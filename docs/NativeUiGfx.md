@@ -50,3 +50,4 @@ The goal is full parity of everything a player can see, hear or feel. With that 
 - **Engine mechanisms:** The seeded RNG seam, the fixed tick clock and demo replay make a run repeatable.
 - **Conformance tests:** The tests in section 2 pin each player visible behavior and must pass before and after a refactor.
 - **Phase gates:** The exit gates in [Phases](Phases), such as matching golden frames for graphics, prove the result. The side by side evidence in section 6 proves graphics and GUI. A difference a player can notice fails parity unless it is a listed enhancement.
+- **Engine port gates:** The port passes MoTech [conformance](https://github.com/MoAttic/MoTech/blob/main/docs/GameModConformance.md) and the [size and rate matrix](https://github.com/MoAttic/MoTech/blob/main/docs/ParityCapture.md#size-and-rate-matrix). A PS2 port also meets the [field pacing budgets](https://github.com/MoAttic/MoTech/blob/main/docs/ParityCapture.md#ps2-field-pacing-budgets).

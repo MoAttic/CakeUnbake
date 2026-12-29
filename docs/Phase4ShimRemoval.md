@@ -17,7 +17,7 @@ Track every remaining console API symbol in a monotonic deprecation ledger. The 
 These are preservation features, not shims, and they survive Phase 6:
 
 - **Console save interoperability:** Authentic save and memory card images (N64 Controller Pak, PS2 Memory Card, GameCube `.gci` and `.raw`) stay readable and writable. Saves move between real hardware, flashcarts, emulators and the native port. Host only preferences live in a separate host config.
-- **Installer, crash reporter and uninstaller kit:** Packaging, first run dump validation and portable user layouts stay separate from console behavior.
+- **Installer, crash reporter and uninstaller:** The [setup kit](https://github.com/MoAttic/Shimmy/blob/main/docs/Architecture.md) owns them, apart from console behavior.
 - **Regression, determinism and replay harnesses:** Golden frame, audio, input and demo playback tests stay forever to catch drift in every phase.
 
 ## Before Phase 3: Timing and Mouse

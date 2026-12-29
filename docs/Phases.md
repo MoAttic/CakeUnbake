@@ -75,6 +75,6 @@ A port reaches these in order after First light. All but the last close before P
 
 - Exit gate: `shim/` is gone. Only the permanent invariants (console save interoperability, installer kit, replay harnesses) remain.
 
-**Capture rule (every phase):** Game code and port binaries hold no screenshot or video capture code. Capture runs from the host Wayland testbench.
+**Capture rule (every phase):** MoTech owns the [harness only boundary](https://github.com/MoAttic/MoTech/blob/main/docs/ParityCapture.md#harness-only-boundary).
 
 [Shim Removal](Phase4ShimRemoval) holds the gates of Phases 3 through 6. [Native UI and GFX](NativeUiGfx) holds the drawing and parity gates. The [Shim Removal Diagram](diagrams/phase4-waves.d2) shows the order.
