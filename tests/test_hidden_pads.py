@@ -216,6 +216,49 @@ def test_arrays_that_hide_nothing_are_not_called_unread(graded_tree: Tree, heade
     assert pads(mapped(graded_tree)) == []
 
 
+# A scalar pad that takes a descriptive name.
+
+
+@pytest.mark.parametrize("stem", ["pad", "padding", "gap", "dummy", "spacer", "filler"])
+@pytest.mark.parametrize("place", ["BeforeValue", "AfterValue", "BetweenValues", "_before_value"])
+def test_a_scalar_pad_renamed_by_its_place_is_still_counted(stem: str, place: str) -> None:
+    assert [(h.rule, h.line) for h in header_pad_hits(struct(f"u32 {stem}{place};"))] == [(PAD_RULE, 3)]
+
+
+@pytest.mark.parametrize("name", ["pad{0}", "padBeforeValue{0}"])
+def test_renaming_many_scalar_pads_drops_none_of_the_count(name: str) -> None:
+    fields = "\n    ".join(f"u32 {name.format(n)};" for n in range(39))
+    assert len(header_pad_hits(struct(fields))) == 39
+
+
+def with_field(field: str) -> str:
+    return CLEAN_H.replace("    f32 speed;\n", f"    f32 speed;\n    {field}\n")
+
+
+@pytest.mark.parametrize("name", ["padValue", "padding_value", "reservedValue", "unusedState", "m_padMode"])
+def test_an_unread_scalar_that_opens_with_a_pad_word_is_a_hit(graded_tree: Tree, name: str) -> None:
+    build(graded_tree, with_field(f"u32 {name};"), CLEAN_C)
+    found = pads(mapped(graded_tree))
+    assert [(path, line) for path, line, _ in found] == [(HEADER, 6)]
+    assert f"no code reads {name}" in found[0][2]
+
+
+@pytest.mark.parametrize(
+    ("field", "use"),
+    [
+        ("u32 padValue;", "player->padValue = 3;"),
+        ("u32 padValue; /* @readers PlayerUpdate */", "player->health = 3;"),
+        ("u32 padnum;", "player->health = 3;"),
+        ("u32 appearance;", "player->health = 3;"),
+        ("Player *padOwner;", "player->health = 3;"),
+    ],
+    ids=["read", "listed-reader", "glued-word", "no-pad-word", "typed-pointer"],
+)
+def test_a_scalar_with_proof_or_no_pad_word_is_clean(graded_tree: Tree, field: str, use: str) -> None:
+    build(graded_tree, with_field(field), CLEAN_C.replace("player->health = 3;", use))
+    assert pads(mapped(graded_tree)) == []
+
+
 # Assembly that comes in through a macro.
 
 MULTIPLY = '#define umul_ppmm(w1, w0, u, v) \\\n    __asm__("multu %2,%3" : "=l"(w0), "=h"(w1) : "d"(u), "d"(v))\n'
