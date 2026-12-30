@@ -2,7 +2,7 @@
 
 Rules, each with a finding id:
 
-- hygiene.rom: no ROM, disc image or dump is tracked, by file name or by the magic bytes at the top of the file.
+- hygiene.rom: no ROM, disc image, disc file or dump is tracked, by file name or by the magic bytes of the file.
 - hygiene.game-binary: no executable, library or object file is tracked, and no binary file over 1 MiB.
 - hygiene.private-host: no private host name, private address or absolute host path in a text file.
 - hygiene.binary: this framework itself tracks no binary file but a small PNG under `docs/assets/`.
@@ -11,6 +11,9 @@ Rules, each with a finding id:
   text file or in a commit message. No waiver exists, and no configuration turns the rule off.
 - hygiene.ai-trailer: no commit carries an AI attribution trailer.
 - hygiene.commit-format: each commit is one `type(scope): subject` line of at most 100 characters, with no body.
+- hygiene.author: a commit being written has one human author and committer.
+
+The rules over the bytes of a file stand in `cakeunbake.guard.gamebytes`.
 
 Commits are read from `origin/main..HEAD`, else `main..HEAD`, else the last commit alone.
 """
@@ -23,19 +26,29 @@ import sys
 from pathlib import Path
 
 from cakeunbake.guard.finding import Finding
+from cakeunbake.guard.gamebytes import content_findings
 
 ROM_SUFFIXES = frozenset(
     {
         ".z64", ".n64", ".v64", ".iso", ".bin", ".cue", ".chd", ".nes", ".sfc", ".smc", ".gba", ".gbc", ".gb",
         ".nds", ".3ds", ".cia", ".xci", ".nsp", ".wbfs", ".gcm", ".rvz", ".cso", ".ecm", ".mdf", ".nrg",
+        ".irx", ".img", ".pak", ".msc", ".vag", ".adp", ".pss", ".ico", ".tm2", ".tim", ".dat",
     }
 )  # fmt: skip
 BINARY_SUFFIXES = frozenset(
-    {".exe", ".dll", ".so", ".dylib", ".apk", ".elf", ".o", ".obj", ".a", ".lib", ".sym", ".lnk", ".zip", ".7z", ".gz"}
-)
+    {
+        ".exe", ".dll", ".so", ".dylib", ".apk", ".elf", ".o", ".obj", ".a", ".lib", ".sym", ".lnk",
+        ".zip", ".7z", ".gz", ".xz", ".tar",
+    }
+)  # fmt: skip
 TEXT_BINARY_EXCEPTIONS = frozenset({"COPYING.LIB"})
 N64_MAGIC = frozenset({bytes.fromhex("80371240"), bytes.fromhex("37804012"), bytes.fromhex("40123780")})
 OTHER_MAGIC = (b"NES\x1a", b"\x7fELF", b"MZ")
+# The executable, configuration and archive names at the top of a PlayStation 2 disc.
+DISC_NAME = re.compile(
+    r"^(SL[EU]S_\d+\.\d+|SC[EU]S_\d+\.\d+|SLPM_\d+\.\d+|SYSTEM\.CNF|ZDATA\d*\.?|IOP\.IMG)$", re.I
+)
+SECTOR_SYNC = b"\0" + b"\xff" * 10 + b"\0"  # the first bytes of a raw CD sector
 LARGE_BINARY = 1024 * 1024
 SNIFF = 0x8006
 
@@ -46,7 +59,7 @@ PRIVATE_HOST = re.compile(
     r"|\b172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}\b"
 )
 _ROOTS = "|".join(("home", "mnt", "Users", "opt", "srv"))
-HOST_PATH = re.compile(rf"(?:^|[^A-Za-z0-9_.-])/(?:{_ROOTS})/")
+HOST_PATH = re.compile(rf"(?:^|[^A-Za-z0-9_.-])/(?:{_ROOTS})/|[A-Za-z]:\\Users\\")
 _AI_PARTS = (("cla", "ude"), ("cod", "ex"), ("copi", "lot"), ("gem", "ini"), ("anthro", "pic"), ("open", "ai"))
 _AI = "|".join("".join(p) for p in _AI_PARTS)
 AI_TRAILER = re.compile(rf"^(?:co-authored-by:.*(?:{_AI})|generated (?:with|by)\b.*)", re.I | re.M)
@@ -55,6 +68,15 @@ INTERNAL_RULING = re.compile("ruling" + r"[\s#:.-]{0,3}\d+", re.I)
 RULING_MESSAGE = "an internal ruling number is never written, state the rule in words"
 COMMIT_FORMAT = re.compile(r"^[a-z]+\([^\s()]+\)!?: \S.*$")
 COMMIT_MAX = 100
+SCISSORS = "# ------------------------ >8 ------------------------"
+ATTRIBUTION = re.compile(
+    r"^\s*(co-authored-by|co-committed-by|also-by|authored-by|generated-by|assisted-by|" + "cla" + r"ude-session)\s*:",
+    re.I | re.M,
+)
+AI_CREDIT = re.compile(rf"{_AI}|generated with|chat" + "gpt", re.I)
+NOT_ONE_HUMAN = re.compile(rf"{_AI}|[,;&]", re.I)
+SECOND_SENTENCE = re.compile(r"\.\s+[A-Za-z0-9]")
+AUTHOR_IDENTS = ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 README_IMAGE = 65536
 
@@ -93,7 +115,7 @@ def _head(path: Path) -> bytes:
 
 
 def file_findings(root: Path, files: list[Path]) -> list[Finding]:
-    """The rom, binary and private host rules over a list of files."""
+    """The rom, binary, game byte and private host rules over a list of files."""
     out: list[Finding] = []
     for path in files:
         rel = _rel(root, path)
@@ -101,10 +123,12 @@ def file_findings(root: Path, files: list[Path]) -> list[Finding]:
         head = _head(path)
         size = path.stat().st_size
         binary = b"\0" in head
-        if suffix in ROM_SUFFIXES:
+        out += content_findings(rel, path.read_bytes())
+        if suffix in ROM_SUFFIXES or DISC_NAME.match(path.name):
             out.append(Finding("hygiene.rom", rel, "a ROM, a disc image or a dump is never tracked"))
         elif (
             head[:4] in N64_MAGIC
+            or head.startswith(SECTOR_SYNC)
             or head.startswith(b"NES\x1a")
             or (len(head) >= SNIFF and head[0x8001:0x8006] == b"CD001")
         ):
@@ -175,6 +199,36 @@ def commit_findings(root: Path) -> list[Finding]:
     for sha in listed.split():
         message = git(root, "show", "-s", "--format=%B", sha)
         out += message_findings(sha, message or "")
+    return out
+
+
+def written_message(message: str) -> str:
+    """The message a commit keeps from the editor: nothing from the scissors on, and no comment line."""
+    lines = message.split("\n")
+    if SCISSORS in lines:
+        lines = lines[: lines.index(SCISSORS)]
+    return "\n".join(line for line in lines if not line.startswith("#"))
+
+
+def hook_findings(root: Path, message: str) -> list[Finding]:
+    """The rules a commit must hold before git writes it, which the commit-msg hook of a repository runs.
+
+    @param root the repository folder
+    @param message the message file as git hands it to the hook
+    @return one finding per broken rule
+    """
+    text = written_message(message)
+    out = message_findings("message", text)
+    subject = text.strip("\n").split("\n", 1)[0]
+    if SECOND_SENTENCE.search(subject):
+        out.append(Finding("hygiene.commit-format", "message", "a subject is one short sentence"))
+    if ATTRIBUTION.search(text) or AI_CREDIT.search(text):
+        out.append(Finding("hygiene.ai-trailer", "message", "an attribution trailer or AI credit is never written"))
+    for ident in AUTHOR_IDENTS:
+        found = git(root, "var", ident)
+        person = "" if found is None else found.rsplit(">", 1)[0]
+        if not person or NOT_ONE_HUMAN.search(person):
+            out.append(Finding("hygiene.author", "message", f"{ident} names no single human: {person!r}"))
     return out
 
 

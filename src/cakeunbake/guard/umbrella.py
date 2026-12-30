@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cakeunbake import plugin as plugins
-from cakeunbake.guard import hygiene, readme, spec, wiki
+from cakeunbake.guard import hygiene, readme, spec, stubs, wiki
 from cakeunbake.guard.finding import Finding
 from cakeunbake.guard.lint import lint
 from cakeunbake.guard.phase import phases, structure_findings
@@ -54,6 +54,13 @@ def _spec(root: Path) -> list[Finding]:
     return spec.check(root, spec.project_sources(project), overview=spec.overview_of(project))
 
 
+def tree_findings(root: Path) -> list[Finding]:
+    """The hygiene of a decomp: its files, its commits and the stubs of its data only units."""
+    if not (root / FILE_NAME).is_file():
+        raise ProjectError(f"{root} has no {FILE_NAME}: hygiene reads decomps only")
+    return hygiene.check(root) + stubs.check(load(root))
+
+
 def run(root: Path) -> list[Outcome]:
     """Every guard of a decomp repository, in a fixed order.
 
@@ -63,7 +70,7 @@ def run(root: Path) -> list[Outcome]:
     if not (root / FILE_NAME).is_file():
         raise ProjectError(f"{root} has no {FILE_NAME}: check reads decomps only, motech_guard checks native code")
     plan: list[tuple[str, Callable[[], list[Finding]]]] = [
-        ("hygiene", lambda: hygiene.check(root)),
+        ("hygiene", lambda: tree_findings(root)),
         ("lint", lambda: _lint(root)),
         ("phase", lambda: _structure(root)),
         ("readme", lambda: readme.check(root)),

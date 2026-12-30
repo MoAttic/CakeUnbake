@@ -13,9 +13,14 @@ nibbles.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 FRAME, SAMPLES, HALF, SHIFTS = 9, 16, 8, 13
 LOW, HIGH = -32768, 32767
+NIBBLE_BITS, NIBBLE_MASK = 4, 15
+NIBBLE_LOW, NIBBLE_HIGH = -8, 7
+PREDICTORS = 16
+FRACTION_BITS = 11  # the weights of a book are fixed point numbers with this many bits below the point
 TRIES = 4096  # the nibbles one half may try before its shift is given up
 
 Book = Sequence[Sequence[int]]
@@ -26,11 +31,13 @@ class VadpcmError(ValueError):
 
 
 def check_book(book: Book) -> None:
-    if not 1 <= len(book) <= 16 or any(len(weights) != 2 * HALF for weights in book):
+    """Refuse a book with no predictor, too many of them or a predictor of another order."""
+    if not 1 <= len(book) <= PREDICTORS or any(len(weights) != 2 * HALF for weights in book):
         raise VadpcmError("a book holds 1 to 16 predictors of 16 weights each")
 
 
 def clamp(value: int) -> int:
+    """A sample held to 16 bits."""
     return max(LOW, min(HIGH, value))
 
 
@@ -40,21 +47,25 @@ def predict(weights: Sequence[int], older: int, newer: int, residuals: Sequence[
     total = weights[step] * older + weights[HALF + step] * newer
     for back in range(step):
         total += weights[HALF + step - 1 - back] * residuals[back]
-    return total >> 11
+    return total >> FRACTION_BITS
 
 
 def nibbles_of(frame: bytes) -> list[int]:
-    return [nibble - (nibble >> 3 << 4) for byte in frame[1:] for nibble in (byte >> 4, byte & 15)]
+    """The 16 signed nibbles of a frame."""
+    halves = [nibble for byte in frame[1:] for nibble in (byte >> NIBBLE_BITS, byte & NIBBLE_MASK)]
+    return [nibble - (NIBBLE_MASK + 1) if nibble > NIBBLE_HIGH else nibble for nibble in halves]
 
 
 def pack_frame(shift: int, predictor: int, nibbles: Sequence[int]) -> bytes:
+    """The 9 bytes of a frame."""
     pairs = zip(nibbles[::2], nibbles[1::2], strict=True)
-    return bytes([shift << 4 | predictor, *((high & 15) << 4 | low & 15 for high, low in pairs)])
+    body = ((high & NIBBLE_MASK) << NIBBLE_BITS | low & NIBBLE_MASK for high, low in pairs)
+    return bytes([shift << NIBBLE_BITS | predictor, *body])
 
 
 def decode_frame(frame: bytes, book: Book, older: int, newer: int) -> list[int]:
     """The 16 samples of a frame that follows `older` and `newer`."""
-    shift, predictor = frame[0] >> 4, frame[0] & 15
+    shift, predictor = frame[0] >> NIBBLE_BITS, frame[0] & NIBBLE_MASK
     if shift >= SHIFTS or predictor >= len(book):
         raise VadpcmError(f"a frame has head {frame[0]:#x}")
     nibbles = nibbles_of(frame)
@@ -80,44 +91,65 @@ def decode(data: bytes, book: Book) -> list[int]:
     return out[2:]
 
 
-def _half(
-    samples: Sequence[int], weights: Sequence[int], shift: int, older: int, newer: int
-) -> tuple[list[int], int] | None:
-    """The nibbles that rebuild 8 samples at this shift and the energy of their residuals, or None."""
-    scale = 1 << shift
-    residuals: list[int] = []
-    tries = TRIES
+def _choices(sample: int, need: int, scale: int) -> range:
+    """The nibbles worth trying for a sample that lies `need` from its prediction, the nearest first."""
+    # A clamped sample is rebuilt by any residual that reaches the limit.
+    if sample == HIGH:
+        return range(max(NIBBLE_LOW, -(-need // scale)), NIBBLE_HIGH + 1)
+    if sample == LOW:
+        return range(min(NIBBLE_HIGH, need // scale), NIBBLE_LOW - 1, -1)
+    exact = need // scale
+    if need % scale or not NIBBLE_LOW <= exact <= NIBBLE_HIGH:
+        return range(0)
+    return range(exact, exact + 1)
 
-    def search() -> int | None:
-        nonlocal tries
-        if len(residuals) == HALF:
+
+@dataclass
+class _Half:
+    """The search for the residuals that rebuild 8 samples at one shift."""
+
+    samples: Sequence[int]
+    weights: Sequence[int]
+    older: int
+    newer: int
+    shift: int
+    residuals: list[int] = field(default_factory=list)
+    tries: int = field(default_factory=lambda: TRIES)
+
+    def energy(self) -> int | None:
+        """The energy of the residuals that rebuild the samples left, or None when none do."""
+        if len(self.residuals) == HALF:
             return 0
-        sample = samples[len(residuals)]
-        need = sample - predict(weights, older, newer, residuals)
-        # A clamped sample is rebuilt by any residual that reaches the limit. The nearest one is tried first.
-        if sample == HIGH:
-            choices = range(max(-8, -(-need // scale)), 8)
-        elif sample == LOW:
-            choices = range(min(7, need // scale), -9, -1)
-        elif need % scale or not -8 <= need // scale <= 7:
-            return None
-        else:
-            choices = range(need // scale, need // scale + 1)
-        for nibble in choices:
-            if not tries:
+        sample = self.samples[len(self.residuals)]
+        need = sample - predict(self.weights, self.older, self.newer, self.residuals)
+        for nibble in _choices(sample, need, 1 << self.shift):
+            if not self.tries:
                 return None
-            tries -= 1
-            residuals.append(nibble * scale)
-            rest = search()
+            self.tries -= 1
+            self.residuals.append(nibble << self.shift)
+            rest = self.energy()
             if rest is not None:
                 return rest + need * need
-            residuals.pop()
+            self.residuals.pop()
         return None
 
-    energy = search()
-    if energy is None:
-        return None
-    return [residual // scale for residual in residuals], energy
+
+def _widest(samples: Sequence[int], weights: Sequence[int], older: int, newer: int) -> tuple[int, bytes, int] | None:
+    """The widest shift at which a predictor rebuilds 16 samples, with the packed signed nibbles and the residual
+    energy, or None.
+    """
+    for shift in range(SHIFTS - 1, -1, -1):
+        first = _Half(samples[:HALF], weights, older, newer, shift)
+        first_energy = first.energy()
+        if first_energy is None:
+            continue
+        second = _Half(samples[HALF:], weights, samples[HALF - 2], samples[HALF - 1], shift)
+        second_energy = second.energy()
+        if second_energy is None:
+            continue
+        nibbles = [residual >> shift for residual in first.residuals + second.residuals]
+        return shift, pack_frame(0, 0, nibbles)[1:], first_energy + second_energy
+    return None
 
 
 def fit_frame(samples: Sequence[int], book: Book, older: int, newer: int) -> bytes | None:
@@ -125,19 +157,15 @@ def fit_frame(samples: Sequence[int], book: Book, older: int, newer: int) -> byt
     best: tuple[int, int] | None = None
     out = None
     for predictor, weights in enumerate(book):
-        for shift in range(SHIFTS - 1, -1, -1):
-            first = _half(samples[:HALF], weights, shift, older, newer)
-            if first is None:
-                continue
-            second = _half(samples[HALF:], weights, shift, samples[HALF - 2], samples[HALF - 1])
-            if second is None:
-                continue
-            # The energy in steps of the shift, scaled to steps of the widest shift so predictors compare.
-            rank = ((first[1] + second[1]) << 2 * (SHIFTS - 1 - shift), predictor)
-            if best is None or rank < best:
-                nibbles = first[0] + second[0]
-                best, out = rank, pack_frame(shift if any(nibbles) else 0, predictor, nibbles)
-            break  # the widest shift of a predictor is the one it is ranked by
+        found = _widest(samples, weights, older, newer)
+        if found is None:
+            continue
+        shift, body, energy = found
+        # The energy in steps of the shift, scaled to steps of the widest shift so predictors compare.
+        rank = (energy << 2 * (SHIFTS - 1 - shift), predictor)
+        if best is None or rank < best:
+            head = (shift if any(body) else 0) << NIBBLE_BITS | predictor
+            best, out = rank, bytes([head]) + body
     return out
 
 

@@ -75,7 +75,7 @@ tools = ["tools/self_guard"]
 
 [[module]]
 name = "base"
-files = ["__init__.py", "tsv.py", "host.py", "guard/__init__.py", "guard/finding.py", "guard/hygiene.py"]
+files = ["__init__.py", "tsv.py", "host.py", "guard/__init__.py", "guard/finding.py", "guard/gamebytes.py", "guard/hygiene.py"]
 
 [[module]]
 name = "binary"
@@ -110,7 +110,7 @@ uses = ["base", "plugin"]
 name = "source"
 files = [
     "guard/source.py", "guard/padnames.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
-    "guard/romcheck.py", "guard/hardware.py",
+    "guard/romcheck.py", "guard/hardware.py", "guard/stubs.py",
 ]
 uses = ["binary", "model", "plugin"]
 
@@ -153,6 +153,10 @@ files = ["parity/*.py"]
 uses = ["base"]
 
 [[module]]
+name = "mirror"
+files = ["wiki_mirror.py"]
+
+[[module]]
 name = "cli"
 files = ["cli.py", "__main__.py"]
-uses = ["base", "dig", "gates", "lint", "pages", "parity", "phase1", "pipeline", "plugin", "recipe"]
+uses = ["base", "dig", "gates", "lint", "pages", "mirror", "parity", "phase1", "pipeline", "plugin", "recipe"]

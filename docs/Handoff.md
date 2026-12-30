@@ -21,11 +21,18 @@ A rule MUST NOT have a switch. A bypass of one layer is caught by the next.
 
 The exit code MUST be 1 when any guard that ran has a finding.
 
+`cakeunbake wiki-mirror DOCS WIKI` writes the docs into a GitHub Wiki checkout under flat page names.
+
 ## Hygiene rules
 
-- A tree MUST NOT track a ROM, a disc image, a game binary or a binary over 1 MiB.
+- A tree MUST NOT track a ROM, a disc image, a disc file, a game binary or any binary file. A PNG under `docs/` passes.
+- A tree MUST NOT track a file over 2 MiB or a file in `asm/`, `roms/`, `build/`, `assets/`, `toolchain/`, `extracted/` or `.cakeunbake/`.
+- A tree MUST NOT track assembly generated from a dump, a long run of data lines or hex words that spell game data.
+- A source file MUST NOT only include the dump assembly of a unit that is data in every version.
 - A tree MUST NOT track a private host name, a private address or an absolute host path.
 - A commit MUST be one `type(scope): subject` line. It MUST NOT carry an AI trailer.
+- A `commit-msg` hook SHOULD run `cakeunbake commit-msg`, which also refuses a second sentence and a second author.
+- `cakeunbake hygiene` runs these rules alone. It needs no dump and no build.
 - A tracked text file and a commit message MUST NOT write an internal ruling number. Rule `hygiene.internal-ruling` has no waiver.
 
 ## Code rules

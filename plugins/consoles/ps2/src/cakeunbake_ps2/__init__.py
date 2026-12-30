@@ -5,13 +5,14 @@ The image of record is the program, not the disc, and its hash of record is SHA-
 
 from __future__ import annotations
 
+import argparse
 import re
 from typing import Any, ClassVar, override
 
 from cakeunbake.plugin import Abi, ConsolePlugin, Library, PluginError
 from cakeunbake.program import Program
 from cakeunbake.project import Version
-from cakeunbake_ps2 import loader
+from cakeunbake_ps2 import blobs, loader
 
 SERIAL = re.compile(r"^([A-Z]{4})_(\d{3})\.(\d{2})$")
 ELF32_PHDR = 32
@@ -73,6 +74,10 @@ class Ps2Plugin(ConsolePlugin):
         The assets of a disc live in files beside the program, so only a decoded block makes a blob.
         """
         return unclaimed
+
+    @override
+    def register_cli(self, subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+        blobs.add_command(subparsers)
 
     @override
     def unpack(self, dump: bytes, version: Version) -> Program:

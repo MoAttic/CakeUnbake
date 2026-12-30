@@ -24,8 +24,6 @@ clean.cognitive plugins/consoles/n64/src/cakeunbake_n64/fsplit.py 1
 clean.cognitive plugins/consoles/n64/src/cakeunbake_n64/objects.py 6
 clean.cognitive src/cakeunbake/binary/mips.py 25
 clean.cognitive src/cakeunbake/codecs/rnc.py 27
-clean.cognitive src/cakeunbake/codecs/vadpcm.py 2
-clean.cognitive src/cakeunbake/codecs/vadpcm_kit.py 5
 clean.cognitive src/cakeunbake/dig/header.py 6
 clean.cognitive src/cakeunbake/dig/mdebug.py 29
 clean.cognitive src/cakeunbake/dig/run.py 3
@@ -137,8 +135,6 @@ clean.magic-number src/cakeunbake/binary/elf.py 18
 clean.magic-number src/cakeunbake/binary/iso9660.py 20
 clean.magic-number src/cakeunbake/binary/mips.py 51
 clean.magic-number src/cakeunbake/codecs/rnc.py 49
-clean.magic-number src/cakeunbake/codecs/vadpcm.py 18
-clean.magic-number src/cakeunbake/codecs/vadpcm_kit.py 17
 clean.magic-number src/cakeunbake/dig/mdebug.py 22
 clean.magic-number src/cakeunbake/dig/stabs.py 2
 clean.magic-number src/cakeunbake/dig/strings.py 1
@@ -163,7 +159,6 @@ clean.magic-number src/cakeunbake/phase1/weighted.py 2
 clean.magic-number src/cakeunbake/pipeline.py 1
 clean.magic-number src/cakeunbake/recipe/steps.py 2
 clean.nesting src/cakeunbake/codecs/rnc.py 1
-clean.nesting src/cakeunbake/codecs/vadpcm_kit.py 1
 clean.nesting src/cakeunbake/phase1/link.py 2
 clean.parameters plugins/consoles/n64/src/cakeunbake_n64/preprocess.py 1
 clean.parameters src/cakeunbake/guard/lint.py 3
@@ -204,7 +199,6 @@ clean.repeated-literal src/cakeunbake/phase1/weighted.py 2
 clean.repeated-literal src/cakeunbake/project.py 14
 clean.repeated-literal src/cakeunbake/recipe/steps.py 30
 clean.repeated-literal src/cakeunbake/tsv.py 1
-clean.ternary src/cakeunbake/codecs/vadpcm_kit.py 1
 clean.ternary src/cakeunbake/dig/header.py 1
 clean.ternary src/cakeunbake/dig/mdebug.py 1
 clean.ternary src/cakeunbake/dig/stabs.py 2
@@ -302,7 +296,6 @@ ruff.D103 plugins/consoles/ps2/src/cakeunbake_ps2/loader.py 1
 ruff.D103 src/cakeunbake/binary/mips.py 3
 ruff.D103 src/cakeunbake/cli.py 8
 ruff.D103 src/cakeunbake/codecs/rnc.py 1
-ruff.D103 src/cakeunbake/codecs/vadpcm.py 4
 ruff.D103 src/cakeunbake/dig/base.py 2
 ruff.D103 src/cakeunbake/dig/mdebug.py 1
 ruff.D103 src/cakeunbake/dig/proposal.py 3
@@ -334,7 +327,6 @@ ruff.D103 src/cakeunbake/tsv.py 2
 ruff.D205 plugins/consoles/n64/src/cakeunbake_n64/fsplit.py 1
 ruff.D205 plugins/consoles/ps2/src/cakeunbake_ps2/__init__.py 2
 ruff.D205 src/cakeunbake/codecs/rnc.py 1
-ruff.D205 src/cakeunbake/codecs/vadpcm_kit.py 1
 ruff.D205 src/cakeunbake/guard/cheats.py 8
 ruff.D205 src/cakeunbake/guard/fields.py 2
 ruff.D205 src/cakeunbake/guard/lint.py 1

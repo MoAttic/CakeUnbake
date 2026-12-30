@@ -13,10 +13,11 @@ from pathlib import Path
 
 from cakeunbake import __version__, language, pipeline
 from cakeunbake import plugin as plugins
+from cakeunbake import wiki_mirror
 from cakeunbake.dig.base import DigInput
 from cakeunbake.dig.proposal import write_proposal
 from cakeunbake.dig.run import dig
-from cakeunbake.guard import umbrella
+from cakeunbake.guard import hygiene, umbrella
 from cakeunbake.guard.lint import lint
 from cakeunbake.guard.phase import blockers, gate_lines, phases, structure_findings
 from cakeunbake.guard.ratchet import ratchet
@@ -142,6 +143,32 @@ def cmd_check(args: argparse.Namespace) -> int:
     lines, code = umbrella.report(root)
     _say(lines)
     return code
+
+
+def _tree(args: argparse.Namespace) -> Path:
+    return Path(args.project).resolve() if args.project else Path.cwd()
+
+
+def cmd_hygiene(args: argparse.Namespace) -> int:
+    """Run the hygiene rules of a decomp repository, which need no dump and no build."""
+    findings = umbrella.tree_findings(_tree(args))
+    _say([f.text() for f in findings] + [f"hygiene: {len(findings)} findings"])
+    return 1 if findings else 0
+
+
+def cmd_commit_msg(args: argparse.Namespace) -> int:
+    """Refuse a commit message that breaks a commit rule."""
+    message = Path(args.message).read_text(encoding="utf-8", errors="replace")
+    findings = hygiene.hook_findings(_tree(args), message)
+    for finding in findings:
+        print(f"commit-msg: {finding.text()}", file=sys.stderr)
+    return 1 if findings else 0
+
+
+def cmd_wiki_mirror(args: argparse.Namespace) -> int:
+    pages = wiki_mirror.mirror(Path(args.docs), Path(args.wiki))
+    print(f"wiki-mirror: {pages} pages")
+    return 0
 
 
 def cmd_history(args: argparse.Namespace) -> int:
@@ -329,6 +356,18 @@ def parser() -> argparse.ArgumentParser:
     ck = sub.add_parser("check", help="every guardrail of a decomp repository")
     ck.set_defaults(run=cmd_check)
 
+    hy = sub.add_parser("hygiene", help="the tracked files and commits of a decomp, with no dump and no build")
+    hy.set_defaults(run=cmd_hygiene)
+
+    cm = sub.add_parser("commit-msg", help="the commit-msg hook: refuse a message that breaks a commit rule")
+    cm.add_argument("message", help="the message file git hands to the hook")
+    cm.set_defaults(run=cmd_commit_msg)
+
+    wm = sub.add_parser("wiki-mirror", help="write docs/ into a GitHub Wiki checkout under flat page names")
+    wm.add_argument("docs", help="the documentation folder")
+    wm.add_argument("wiki", help="the folder of the wiki checkout")
+    wm.set_defaults(run=cmd_wiki_mirror)
+
     hs = sub.add_parser("history", help="signed percentage and total deltas from git history of progress.json")
     hs.add_argument("--json", action="store_true", help="emit structured JSON instead of Markdown")
     hs.set_defaults(run=cmd_history)
@@ -374,7 +413,15 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(argv)
         code: int = args.run(args)
         return code
-    except (ProjectError, PluginError, RecipeError, HostError, ParityError, FileNotFoundError) as error:
+    except (
+        ProjectError,
+        PluginError,
+        RecipeError,
+        HostError,
+        ParityError,
+        wiki_mirror.MirrorError,
+        FileNotFoundError,
+    ) as error:
         print(f"cakeunbake: {error}", file=sys.stderr)
         return 1
 
