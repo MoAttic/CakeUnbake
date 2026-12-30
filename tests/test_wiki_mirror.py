@@ -27,7 +27,9 @@ def test_nested_links_take_flat_names_and_data_files_keep_their_place(tmp_path: 
     }
     code, pages = mirrored(tmp_path, files)
     assert code == 0
-    assert pages["src--a--b.md"] == "[up](Home) [c](src--a--c#x) `v[0](y)` [web](https://example.org) [map](Art/m.svg)\n"
+    assert (
+        pages["src--a--b.md"] == "[up](Home) [c](src--a--c#x) `v[0](y)` [web](https://example.org) [map](Art/m.svg)\n"
+    )
     assert pages["Home.md"] == "[b](src--a--b) [c](src--a--c)\n"
     assert (tmp_path / "wiki" / "Art" / "m.svg").read_text() == "<svg/>"
 

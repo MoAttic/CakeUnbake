@@ -7,7 +7,7 @@ nothing, or two pages that take one name, stop the mirror.
 
 from __future__ import annotations
 
-import os
+import posixpath
 import re
 import shutil
 from pathlib import Path
@@ -39,7 +39,7 @@ def page_names(docs: Path) -> dict[str, str]:
 def resolve(docs: Path, names: dict[str, str], rel: Path, target: str) -> str:
     """The wiki form of a relative link that stands on the page `rel`."""
     base, mark, fragment = target.partition("#")
-    path = os.path.normpath(os.path.join(rel.parent.as_posix(), base))
+    path = posixpath.normpath((rel.parent / base).as_posix())
     for key in (path, f"{path}.md"):
         if key in names:
             return names[key] + mark + fragment
@@ -60,6 +60,7 @@ def _page(docs: Path, names: dict[str, str], rel: Path) -> str:
     return TOKEN.sub(rewrite, (docs / rel).read_text(encoding="utf-8"))
 
 
+# @PersistentWrite: the wiki checkout takes each page under its flat name and each other file of the docs in place
 def mirror(docs: Path, wiki: Path) -> int:
     """Write every file of `docs` into the wiki checkout.
 
@@ -74,10 +75,8 @@ def mirror(docs: Path, wiki: Path) -> int:
         rel = source.relative_to(docs)
         if source.suffix != ".md":
             (wiki / rel).parent.mkdir(parents=True, exist_ok=True)
-            # @PersistentWrite: an image or data file of the docs keeps its place in the wiki
             shutil.copy2(source, wiki / rel)
             continue
         wiki.mkdir(parents=True, exist_ok=True)
-        # @PersistentWrite: the wiki page under its flat name
         (wiki / f"{names[rel.as_posix()]}.md").write_text(_page(docs, names, rel), encoding="utf-8")
     return len(names)

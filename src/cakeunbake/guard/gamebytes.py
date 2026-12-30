@@ -16,7 +16,7 @@ from cakeunbake.guard.finding import Finding
 GAME_FOLDERS = ("asm/", "roms/", "build/", "assets/", "toolchain/", "extracted/", ".cakeunbake/")
 MAX_BYTES = 2 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
-MARKER = b"Generated from the owner's " b"dump by"
+MARKER = b"Generated from the owner's " + b"dump by"
 C_SUFFIXES = (".c", ".h")
 DATA_LINE = re.compile(rb"^\s*\.(word|byte|4byte|half|2byte|quad|long)\b")
 DATA_RUN = 64
@@ -26,9 +26,7 @@ ASM_HEX_LINE = re.compile(
 ASM_HEX_RUN = 16
 HEX_WORD_LINE = re.compile(rb"^\s*(?:0x[0-9a-fA-F]{4,8}\s*,\s*){5,}")
 HEX_LINE_RUN = 4
-SECTION_HEX_ARRAY = re.compile(
-    rb"__attribute__\s*\(\s*\(\s*section\s*\([^)]+\)\s*\)\s*\)\s*=\s*\{([^{}]*)\}", re.S
-)
+SECTION_HEX_ARRAY = re.compile(rb"__attribute__\s*\(\s*\(\s*section\s*\([^)]+\)\s*\)\s*\)\s*=\s*\{([^{}]*)\}", re.S)
 HEX_WORD = re.compile(rb"\b0x[0-9a-fA-F]{8}\b")
 SECTION_WORDS = 12
 HEX_DUMP = "a raw hex word array dump in C source"

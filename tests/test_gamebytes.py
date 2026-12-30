@@ -30,7 +30,7 @@ def rules(rel: str, data: bytes) -> list[str]:
         ("x.s", b"# " + gamebytes.MARKER + b" a tool\n", "hygiene.data-dump"),
         ("data.s", b".word 1\n" * 64, "hygiene.data-dump"),
         ("src/a.c", b"unsigned int t[24] = {\n" + WORDS * 4 + b"};\n", "hygiene.data-dump"),
-        ("src/b.c", b'__asm__(\n' + ASM_WORDS * 16 + b");\n", "hygiene.data-dump"),
+        ("src/b.c", b"__asm__(\n" + ASM_WORDS * 16 + b");\n", "hygiene.data-dump"),
         (
             "src/c.c",
             b'int u[12] __attribute__((section(".data"))) = {' + b"0x14000000, " * 12 + b"};\n",

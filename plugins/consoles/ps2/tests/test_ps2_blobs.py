@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import struct
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -90,7 +91,7 @@ def test_every_blob_byte_is_decoded_into_sorted_disjoint_spans() -> None:
     raw = build_image()
     spans = blobs.decode(raw)
     assert sum(s.end - s.start for s in spans) == len(raw) - blobs.HEADER_SIZE - len(TEXT)
-    assert all(a.end <= b.start for a, b in zip(spans, spans[1:], strict=False))
+    assert all(a.end <= b.start for a, b in pairwise(spans))
     assert {"mips-reginfo", "elf-section-table", "elf-symbols", "stab", "ecoff-lines"} <= {s.kind for s in spans}
 
 

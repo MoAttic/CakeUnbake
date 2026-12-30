@@ -53,7 +53,7 @@ def test_a_bad_message_is_refused_by_rule(
     assert f"hygiene.{rule}" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("ident", [None, "a, b <a@example.org> 0 +0000\n", "Cla" "ude <x@example.org> 0 +0000\n"])
+@pytest.mark.parametrize("ident", [None, "a, b <a@example.org> 0 +0000\n", "Cla" + "ude <x@example.org> 0 +0000\n"])
 def test_a_commit_without_one_human_is_refused(
     tmp_path: Path, ident: str | None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

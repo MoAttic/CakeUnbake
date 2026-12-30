@@ -4,6 +4,7 @@ import pytest
 
 from cakeunbake.codecs import rnc
 
+
 def _mixed(size: int, seed: int) -> bytes:
     """Bytes with literals, repeats near and far, and long runs."""
     rng = random.Random(seed)

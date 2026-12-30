@@ -135,8 +135,9 @@ class _Half:
 
 
 def _widest(samples: Sequence[int], weights: Sequence[int], older: int, newer: int) -> tuple[int, bytes, int] | None:
-    """The widest shift at which a predictor rebuilds 16 samples, with the packed signed nibbles and the residual
-    energy, or None.
+    """The widest shift at which a predictor rebuilds 16 samples, or None.
+
+    It comes with the packed signed nibbles and the residual energy.
     """
     for shift in range(SHIFTS - 1, -1, -1):
         first = _Half(samples[:HALF], weights, older, newer, shift)

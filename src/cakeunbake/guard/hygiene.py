@@ -43,11 +43,11 @@ BINARY_SUFFIXES = frozenset(
 )  # fmt: skip
 TEXT_BINARY_EXCEPTIONS = frozenset({"COPYING.LIB"})
 N64_MAGIC = frozenset({bytes.fromhex("80371240"), bytes.fromhex("37804012"), bytes.fromhex("40123780")})
-OTHER_MAGIC = (b"NES\x1a", b"\x7fELF", b"MZ")
+NES_MAGIC = b"NES\x1a"
+EXECUTABLE_MAGIC = (b"\x7fELF", b"MZ")
+ISO_AT, ISO_MAGIC = 0x8001, b"CD001"
 # The executable, configuration and archive names at the top of a PlayStation 2 disc.
-DISC_NAME = re.compile(
-    r"^(SL[EU]S_\d+\.\d+|SC[EU]S_\d+\.\d+|SLPM_\d+\.\d+|SYSTEM\.CNF|ZDATA\d*\.?|IOP\.IMG)$", re.I
-)
+DISC_NAME = re.compile(r"^(SL[EU]S_\d+\.\d+|SC[EU]S_\d+\.\d+|SLPM_\d+\.\d+|SYSTEM\.CNF|ZDATA\d*\.?|IOP\.IMG)$", re.I)
 SECTOR_SYNC = b"\0" + b"\xff" * 10 + b"\0"  # the first bytes of a raw CD sector
 LARGE_BINARY = 1024 * 1024
 SNIFF = 0x8006
@@ -77,6 +77,9 @@ AI_CREDIT = re.compile(rf"{_AI}|generated with|chat" + "gpt", re.I)
 NOT_ONE_HUMAN = re.compile(rf"{_AI}|[,;&]", re.I)
 SECOND_SENTENCE = re.compile(r"\.\s+[A-Za-z0-9]")
 AUTHOR_IDENTS = ("GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT")
+HOST_RULE = "hygiene.private-host"
+FORMAT_RULE = "hygiene.commit-format"
+HOOK = "message"  # what a finding of the commit-msg hook names
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 README_IMAGE = 65536
 
@@ -114,47 +117,68 @@ def _head(path: Path) -> bytes:
         return handle.read(SNIFF)
 
 
+def _image_reason(path: Path, head: bytes) -> str | None:
+    """Why the file is a game image by its name or its first bytes, or None."""
+    if path.suffix.lower() in ROM_SUFFIXES or DISC_NAME.match(path.name):
+        return "a ROM, a disc image or a dump is never tracked"
+    starts = head[:4] in N64_MAGIC or head.startswith((SECTOR_SYNC, NES_MAGIC))
+    if starts or head[ISO_AT : ISO_AT + len(ISO_MAGIC)] == ISO_MAGIC:
+        return "the first bytes are a game image, not source"
+    return None
+
+
+def _binary_reason(path: Path, head: bytes, size: int) -> str | None:
+    """Why the file is a game binary, or None."""
+    binary = b"\0" in head
+    excepted = not binary and path.name.upper() in TEXT_BINARY_EXCEPTIONS
+    library = path.suffix.lower() in BINARY_SUFFIXES and not excepted
+    executable = binary and head.startswith(EXECUTABLE_MAGIC)
+    if library or executable:
+        return "an executable, a library or an archive is never tracked"
+    if binary and size > LARGE_BINARY:
+        return f"a binary of {size} bytes is over the 1 MiB bound"
+    return None
+
+
+def _kind_findings(rel: str, path: Path, head: bytes, size: int) -> list[Finding]:
+    image = _image_reason(path, head)
+    if image:
+        return [Finding("hygiene.rom", rel, image)]
+    binary = _binary_reason(path, head, size)
+    return [Finding("hygiene.game-binary", rel, binary)] if binary else []
+
+
+def _text_findings(rel: str, text: str) -> list[Finding]:
+    """The private host, ruling and banned word rules, each at the first line that breaks it."""
+    rules = [
+        ("hygiene.internal-ruling", INTERNAL_RULING, RULING_MESSAGE),
+        ("hygiene.banned-word", BANNED_WORD, "the word is never written, name the action"),
+    ]
+    if not _self_description(rel):
+        rules += [
+            (HOST_RULE, PRIVATE_HOST, "a private host name or address is tracked"),
+            (HOST_RULE, HOST_PATH, "an absolute host path is tracked"),
+        ]
+    out: list[Finding] = []
+    for rule, pattern, message in rules:
+        hit = pattern.search(text)
+        if hit:
+            line = text.count("\n", 0, hit.start()) + 1
+            out.append(Finding(rule, f"{rel}:{line}", message))
+    return out
+
+
 def file_findings(root: Path, files: list[Path]) -> list[Finding]:
     """The rom, binary, game byte and private host rules over a list of files."""
     out: list[Finding] = []
     for path in files:
         rel = _rel(root, path)
-        suffix = path.suffix.lower()
         head = _head(path)
         size = path.stat().st_size
-        binary = b"\0" in head
         out += content_findings(rel, path.read_bytes())
-        if suffix in ROM_SUFFIXES or DISC_NAME.match(path.name):
-            out.append(Finding("hygiene.rom", rel, "a ROM, a disc image or a dump is never tracked"))
-        elif (
-            head[:4] in N64_MAGIC
-            or head.startswith(SECTOR_SYNC)
-            or head.startswith(b"NES\x1a")
-            or (len(head) >= SNIFF and head[0x8001:0x8006] == b"CD001")
-        ):
-            out.append(Finding("hygiene.rom", rel, "the first bytes are a game image, not source"))
-        elif (suffix in BINARY_SUFFIXES and (binary or path.name.upper() not in TEXT_BINARY_EXCEPTIONS)) or (
-            binary and head.startswith(OTHER_MAGIC[1:])
-        ):
-            out.append(Finding("hygiene.game-binary", rel, "an executable, a library or an archive is never tracked"))
-        elif binary and size > LARGE_BINARY:
-            out.append(Finding("hygiene.game-binary", rel, f"a binary of {size} bytes is over the 1 MiB bound"))
-        if binary or size > LARGE_BINARY:
-            continue
-        text = path.read_text(errors="replace")
-        for pattern, what in ((PRIVATE_HOST, "a private host name or address"), (HOST_PATH, "an absolute host path")):
-            hit = pattern.search(text)
-            if hit and not _self_description(rel):
-                line = text.count("\n", 0, hit.start()) + 1
-                out.append(Finding("hygiene.private-host", f"{rel}:{line}", f"{what} is tracked"))
-        ruling = INTERNAL_RULING.search(text)
-        if ruling:
-            line = text.count("\n", 0, ruling.start()) + 1
-            out.append(Finding("hygiene.internal-ruling", f"{rel}:{line}", RULING_MESSAGE))
-        word = BANNED_WORD.search(text)
-        if word:
-            line = text.count("\n", 0, word.start()) + 1
-            out.append(Finding("hygiene.banned-word", f"{rel}:{line}", "the word is never written, name the action"))
+        out += _kind_findings(rel, path, head, size)
+        if b"\0" not in head and size <= LARGE_BINARY:
+            out += _text_findings(rel, path.read_text(errors="replace"))
     return out
 
 
@@ -178,9 +202,9 @@ def message_findings(sha: str, message: str) -> list[Finding]:
     subject = lines[0] if lines else ""
     short = sha[:10]
     if not COMMIT_FORMAT.match(subject) or len(subject) > COMMIT_MAX:
-        out.append(Finding("hygiene.commit-format", short, f"not type(scope): subject within {COMMIT_MAX} characters"))
+        out.append(Finding(FORMAT_RULE, short, f"not type(scope): subject within {COMMIT_MAX} characters"))
     if any(line.strip() for line in lines[1:]):
-        out.append(Finding("hygiene.commit-format", short, "a commit is one subject line with no body"))
+        out.append(Finding(FORMAT_RULE, short, "a commit is one subject line with no body"))
     if INTERNAL_RULING.search(message):
         out.append(Finding("hygiene.internal-ruling", short, RULING_MESSAGE))
     if AI_TRAILER.search(message):
@@ -218,17 +242,17 @@ def hook_findings(root: Path, message: str) -> list[Finding]:
     @return one finding per broken rule
     """
     text = written_message(message)
-    out = message_findings("message", text)
+    out = message_findings(HOOK, text)
     subject = text.strip("\n").split("\n", 1)[0]
     if SECOND_SENTENCE.search(subject):
-        out.append(Finding("hygiene.commit-format", "message", "a subject is one short sentence"))
+        out.append(Finding(FORMAT_RULE, HOOK, "a subject is one short sentence"))
     if ATTRIBUTION.search(text) or AI_CREDIT.search(text):
-        out.append(Finding("hygiene.ai-trailer", "message", "an attribution trailer or AI credit is never written"))
+        out.append(Finding("hygiene.ai-trailer", HOOK, "an attribution trailer or AI credit is never written"))
     for ident in AUTHOR_IDENTS:
         found = git(root, "var", ident)
         person = "" if found is None else found.rsplit(">", 1)[0]
         if not person or NOT_ONE_HUMAN.search(person):
-            out.append(Finding("hygiene.author", "message", f"{ident} names no single human: {person!r}"))
+            out.append(Finding("hygiene.author", HOOK, f"{ident} names no single human: {person!r}"))
     return out
 
 

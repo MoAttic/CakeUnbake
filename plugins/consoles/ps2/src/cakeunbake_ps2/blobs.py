@@ -101,7 +101,8 @@ def decode_symtab(name: str, raw: bytes, names: bytes) -> None:
     starts = string_starts(parts)
     for index, row in enumerate(records(name, raw, SYMBOL)):
         offset = row[0]
-        named = offset in starts or (not parts and offset == 0)
+        unnamed = not parts and offset == 0
+        named = offset in starts or unnamed
         need(named, f"{name}: symbol {index} names offset {offset} outside a string")
 
 
@@ -203,13 +204,13 @@ def decode(raw: bytes) -> list[Span]:
     return fill_padding(raw, spans, claimed)
 
 
+# @PersistentWrite: build/<v>/blobs-decoded.json is the span list `cakeunbake report` reads
 def _command(args: argparse.Namespace) -> int:
     project = load(Path(args.project) if args.project else find_root(Path.cwd()))
     for version in project.version(args.version):
         spans = decode(version.dump.read_bytes())
         out = project.build / version.name / "blobs-decoded.json"
         out.parent.mkdir(parents=True, exist_ok=True)
-        # @PersistentWrite: build/<v>/blobs-decoded.json is the span list `cakeunbake report` reads
         out.write_text(json.dumps([span.as_json() for span in spans], indent=1) + "\n")
         covered = sum(span.end - span.start for span in spans)
         sys.stdout.write(f"blobs {version.name}: {len(spans)} spans, {covered} bytes\n")

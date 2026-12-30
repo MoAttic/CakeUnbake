@@ -112,7 +112,7 @@ files = [
     "guard/source.py", "guard/padnames.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
     "guard/romcheck.py", "guard/hardware.py", "guard/stubs.py",
 ]
-uses = ["binary", "model", "plugin"]
+uses = ["base", "binary", "model", "plugin"]
 
 [[module]]
 name = "lint"
@@ -158,5 +158,5 @@ files = ["wiki_mirror.py"]
 
 [[module]]
 name = "cli"
-files = ["cli.py", "__main__.py"]
+files = ["cli.py", "cli_tree.py", "__main__.py"]
 uses = ["base", "dig", "gates", "lint", "pages", "mirror", "parity", "phase1", "pipeline", "plugin", "recipe"]

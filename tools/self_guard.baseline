@@ -10,7 +10,7 @@ clean.boolean-chain src/cakeunbake/dig/run.py 1
 clean.boolean-chain src/cakeunbake/dig/strings.py 1
 clean.boolean-chain src/cakeunbake/guard/cheats.py 2
 clean.boolean-chain src/cakeunbake/guard/fields.py 1
-clean.boolean-chain src/cakeunbake/guard/hygiene.py 3
+clean.boolean-chain src/cakeunbake/guard/hygiene.py 1
 clean.boolean-chain src/cakeunbake/guard/lint.py 2
 clean.boolean-chain src/cakeunbake/guard/phase.py 4
 clean.boolean-chain src/cakeunbake/guard/readme.py 3
@@ -32,7 +32,6 @@ clean.cognitive src/cakeunbake/dig/strings.py 1
 clean.cognitive src/cakeunbake/dig/symtab.py 14
 clean.cognitive src/cakeunbake/guard/cheats.py 16
 clean.cognitive src/cakeunbake/guard/fields.py 3
-clean.cognitive src/cakeunbake/guard/hygiene.py 11
 clean.cognitive src/cakeunbake/guard/layout.py 3
 clean.cognitive src/cakeunbake/guard/lint.py 56
 clean.cognitive src/cakeunbake/guard/phase.py 12
@@ -64,7 +63,6 @@ clean.cyclomatic src/cakeunbake/dig/strings.py 1
 clean.cyclomatic src/cakeunbake/dig/symtab.py 13
 clean.cyclomatic src/cakeunbake/guard/cheats.py 21
 clean.cyclomatic src/cakeunbake/guard/fields.py 11
-clean.cyclomatic src/cakeunbake/guard/hygiene.py 9
 clean.cyclomatic src/cakeunbake/guard/layout.py 2
 clean.cyclomatic src/cakeunbake/guard/lint.py 62
 clean.cyclomatic src/cakeunbake/guard/phase.py 59
@@ -138,7 +136,7 @@ clean.magic-number src/cakeunbake/codecs/rnc.py 49
 clean.magic-number src/cakeunbake/dig/mdebug.py 22
 clean.magic-number src/cakeunbake/dig/stabs.py 2
 clean.magic-number src/cakeunbake/dig/strings.py 1
-clean.magic-number src/cakeunbake/guard/hygiene.py 6
+clean.magic-number src/cakeunbake/guard/hygiene.py 4
 clean.magic-number src/cakeunbake/guard/layout.py 17
 clean.magic-number src/cakeunbake/guard/lint.py 1
 clean.magic-number src/cakeunbake/guard/phase.py 4

@@ -64,6 +64,7 @@ max-statements = 40
 
 [tool.ruff.lint.per-file-ignores]
 "src/cakeunbake/cli.py" = ["T20"]
+"src/cakeunbake/cli_tree.py" = ["T20"]
 "plugins/consoles/n64/src/cakeunbake_n64/cli.py" = ["T20"]
 # A test asserts, prints, and says what it proves in its name.
 "tests/*" = ["D1", "S101", "T20"]
