@@ -23,7 +23,15 @@ EXECUTABLE_WEIGHTS = (Fraction(80, 92), Fraction(12, 92))
 """The weights of code and data of a binary without blobs."""
 
 
-def split_fill(decoded: Any, data: bytes) -> tuple[Any, list[tuple[int, int]]]:
+@dataclass(frozen=True)
+class Decoded:
+    """The decoded blob entries `[name, start, size, kind]`, apart by how far they are proven."""
+
+    exact: list[list[Any]]
+    estimate: list[list[Any]]
+
+
+def split_fill(decoded: Decoded, data: bytes) -> tuple[Decoded, list[tuple[int, int]]]:
     """The decoded blob entries `[name, start, size, kind]` without their alignment fill, and the fill spans.
 
     A decoder that reads fill proves it, but the bytes are still linker alignment fill: they belong to the container,

@@ -45,7 +45,7 @@ from cakeunbake.guard.source import definitions, strip
 from cakeunbake.phase1.grade import grade
 from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
-from cakeunbake.phase1.weighted import Score, overall, split_fill, version_score
+from cakeunbake.phase1.weighted import Decoded, Score, overall, split_fill, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
@@ -149,14 +149,6 @@ def _offset(value: Any, where: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ProjectError(f"{where} must be an integer ROM byte offset, got {value!r}")
     return value
-
-
-@dataclass(frozen=True)
-class Decoded:
-    """The decoded blob entries `[name, start, size, kind]`, apart by how far they are proven."""
-
-    exact: list[list[Any]]
-    estimate: list[list[Any]]
 
 
 def _entry(item: Any, where: str) -> tuple[int, int, str, str, bool]:
