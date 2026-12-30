@@ -11,14 +11,37 @@ A bucket of no bytes holds nothing left to match, so its share is whole.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any
 
+FILL_KINDS = frozenset({"padding", "fill"})
+"""The kinds of a decoded blob entry that can be alignment fill."""
 ASSET_WEIGHTS = (Fraction(80, 100), Fraction(12, 100), Fraction(8, 100))
 """The weights of code, data and blobs of a binary that carries blobs."""
 EXECUTABLE_WEIGHTS = (Fraction(80, 92), Fraction(12, 92))
 """The weights of code and data of a binary without blobs."""
+
+
+def split_fill(decoded: Any, data: bytes) -> tuple[Any, list[tuple[int, int]]]:
+    """The decoded blob entries `[name, start, size, kind]` without their alignment fill, and the fill spans.
+
+    A decoder that reads fill proves it, but the bytes are still linker alignment fill: they belong to the container,
+    not to the blobs. An entry is fill when its kind says so and it holds only 0x00 or only 0xFF.
+    """
+    fill: list[tuple[int, int]] = []
+
+    def keep(entry: list[Any]) -> bool:
+        _name, start, size, kind = entry
+        gap = data[start : start + size]
+        if kind not in FILL_KINDS or gap[:1] not in (b"\x00", b"\xff") or gap.count(gap[:1]) != size:
+            return True
+        fill.append((start, start + size))
+        return False
+
+    exact = [e for e in decoded.exact if keep(e)]
+    estimate = [e for e in decoded.estimate if keep(e)]
+    return replace(decoded, exact=exact, estimate=estimate), fill
 
 
 @dataclass(frozen=True)
