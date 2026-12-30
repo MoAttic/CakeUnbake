@@ -20,6 +20,9 @@ The docblock tags, read on a function, a struct, a union and an enum:
 
 - `@behavior text`: what the symbol does, as seen from outside. Required on every public function and struct.
 - `@invariant text`: what always holds around the symbol.
+- `@authenticity <kind>: <plain reason>`: why the symbol behaves as it does in the original ROM. The kind is
+  `original_bug`, `original_quirk` or `original_timing`. The page prints it right under the symbol, and any
+  other kind or an empty reason fails the run.
 - `@bug text`: a bug of the original game. The page prints it right on the symbol.
 - `@hazard text`: a pointer or memory hazard. The page prints it right on the symbol.
 - `@blob text`: the span of the binary the symbol owns. `Blobs.md` lists it.
@@ -43,7 +46,15 @@ from xml.sax.saxutils import escape
 
 from cakeunbake.guard.finding import Finding
 from cakeunbake.guard.hygiene import tracked_files
-from cakeunbake.guard.lint import PARAM_TAG, doc_parts, docblock, is_library_path, tracked_sources
+from cakeunbake.guard.lint import (
+    PARAM_TAG,
+    AuthenticityError,
+    doc_parts,
+    docblock,
+    is_library_path,
+    parse_authenticity,
+    tracked_sources,
+)
 from cakeunbake.guard.source import definitions, language, strip, type_definitions
 from cakeunbake.language import is_header
 from cakeunbake.project import Project, ProjectError
@@ -108,6 +119,7 @@ class Doc:
     notes: list[str] = field(default_factory=list)
     behaviors: list[str] = field(default_factory=list)
     invariants: list[str] = field(default_factory=list)
+    authenticity: list[tuple[str, str]] = field(default_factory=list)
     bugs: list[str] = field(default_factory=list)
     hazards: list[str] = field(default_factory=list)
     blobs: list[str] = field(default_factory=list)
@@ -121,6 +133,7 @@ class Doc:
             or self.notes
             or self.behaviors
             or self.invariants
+            or self.authenticity
             or self.bugs
             or self.hazards
             or self.blobs
@@ -197,6 +210,8 @@ def parse_doc(body: str) -> Doc:
             doc.returns = text
         elif name == "note":
             doc.notes.append(text)
+        elif name == "authenticity":
+            doc.authenticity.append(parse_authenticity(text))
         elif name in ("behavior", "invariant", "bug", "hazard", "blob"):
             getattr(doc, f"{name}s").append(text)
     return doc
@@ -300,7 +315,10 @@ def build_pages(root: Path, sources: list[Path]) -> list[Page]:
         if MODULE_TAG.search(text):
             raise SpecError(f"{rel} carries @module, the tag is gone: the path of the unit names its page, delete it")
         texts[rel] = text
-        found = symbols(text, rel)
+        try:
+            found = symbols(text, rel)
+        except AuthenticityError as error:
+            raise SpecError(f"{rel}: {error}") from error
         if not found:
             continue
         top, dirs, stem = split_code_path(rel)
@@ -383,6 +401,8 @@ def source_page(pages: list[Page], i: int, by_key: dict[str, Page], labels: dict
         for s in found:
             end = ";" if s.kind == "function" else ""
             lines += [f"### {s.title}", "", "```c", f"{s.signature}{end}", "```", ""]
+            for kind, reason in s.doc.authenticity:
+                lines += [f"Authenticity: `{kind}`: {reason}", ""]
             for label, items in (
                 ("Original bug", s.doc.bugs),
                 ("Pointer hazard", s.doc.hazards),
@@ -430,7 +450,11 @@ def header_page(pages: list[Page], labels: dict[str, str]) -> str:
         lbl = labels[page.key]
         lines += [f"## {rel}", "", f"Page: [{lbl}]({rel_link(here, page.relpath)})", ""]
         for s in (s for s in page.symbols if s.path == rel):
-            notes = [*(f"Bug: {b}" for b in s.doc.bugs), *(f"Hazard: {h}" for h in s.doc.hazards)]
+            notes = [
+                *(f"Authenticity: `{kind}`: {reason}" for kind, reason in s.doc.authenticity),
+                *(f"Bug: {b}" for b in s.doc.bugs),
+                *(f"Hazard: {h}" for h in s.doc.hazards),
+            ]
             text = " ".join([s.doc.summary or "No docblock yet.", *notes])
             lines.append(f"- [{lbl} {s.title}]({rel_link(here, page.relpath, s.anchor)}): {text}")
         lines.append("")

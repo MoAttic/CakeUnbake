@@ -10,6 +10,7 @@ Where the generated files sit and how they are kept is set by [Meta](Meta).
 - `@invariant text` MAY state what always holds around a symbol.
 - `@bug text` MUST mark a bug of the original game on the struct or function it affects.
 - `@hazard text` MUST mark a pointer or memory hazard on the struct or function it affects.
+- `@authenticity <kind>: <plain reason>` MAY mark behavior that comes from the original ROM. The kind MUST be `original_bug`, `original_quirk` or `original_timing`, and the reason MUST NOT be empty. A decomp MUST refuse every other kind, `port_bug` and `hardware_artifact` included. [MoDoc Style](MoDocStyle) explains the kinds.
 - `@blob text` MAY name the span of the binary that a symbol owns.
 - A function, struct, union or enum MAY carry any of the tags above beside `@param`, `@return` and `@note`.
 - The `@module` tag is removed. A unit that still carries it MUST fail the run.
@@ -27,6 +28,7 @@ It skips any folder named `lib`, `sdk` or `Sdk`.
 - `Artifacts` holds the overview SVG of a decomp.
 - Mirrored code folders match the code tree with exact folder structure, casing and nesting. Paired headers join their source page.
 - Each source page has a Data section for structs, unions and enums, and a Functions section.
+- An `@authenticity` tag prints right under the signature of the symbol it marks.
 - A `@bug` or `@hazard` prints right under the signature of the symbol it marks. No separate index lists them.
 - `Findings` holds hand written pages. The generator adds their navbar and footer.
 

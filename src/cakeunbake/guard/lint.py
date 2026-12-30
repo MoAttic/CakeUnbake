@@ -25,7 +25,9 @@ Rules, by family:
   helper struct without them is fine), `style.modoc` for a function definition outside `lib/` without a
   `/** ... */` docblock holding a summary, an `@param` per named parameter and an `@return` for a value, and
   `style.pad-access` for any `.pad`, `->pad`, `.gap` or `->gap` field
-  use, so a header splits a pad into real fields without breaking a caller.
+  use, so a header splits a pad into real fields without breaking a caller. `style.authenticity` for an
+  `@authenticity <kind>: <plain reason>` tag of a docblock outside `lib/` whose kind is not `original_bug`,
+  `original_quirk` or `original_timing`, or whose reason is empty. It is unwaivable.
 - clean: `structure.view-struct` for a struct or typedef named `...View` that wraps offsets and for a View type in a
   C function, `structure.header-pad-struct` for a header struct field that hides a pad (an array or scalar
   named `pad`, `gap`, `unk`, `unknown`, `unused`, `unread`, `reserved`, `dummy`, `spacer` or `filler`, behind any
@@ -102,7 +104,7 @@ CHEATS = (
     "raw-word",
     "incbin",
 )
-UNWAIVABLE_PREFIXES = ("cheat.", "structure.stub-file", "style.machine-name")
+UNWAIVABLE_PREFIXES = ("cheat.", "structure.stub-file", "style.authenticity", "style.machine-name")
 """A rule that starts with one of these takes no budget above zero: a cheat is never waived. The view struct, header
 pad struct and placeholder field rules take a budget, so a legacy tree ratchets them down."""
 RULES = frozenset(
@@ -123,6 +125,7 @@ RULES = frozenset(
         "naming.raw-file",
         "naming.reserved",
         "naming.type",
+        "style.authenticity",
         "style.decompiler-temp",
         "style.local-pad-struct",
         "style.modoc",
@@ -153,7 +156,7 @@ def budget_table(raw: dict[str, Any]) -> dict[str, int]:
     if waived:
         raise ProjectError(
             f"cakeunbake.toml: guard.budget {', '.join(waived)} cannot be above zero, "
-            "a cheat, a machine name and a stub file are never waived"
+            "a cheat, a machine name, a stub file and a refused authenticity tag are never waived"
         )
     return {k: int(v) for k, v in flat.items()}
 
@@ -335,6 +338,7 @@ def scan_file(
     scan.defs = definitions(code)
     if not library:
         scan.findings += docblock_findings(rel, text, scan.defs)
+        scan.findings += authenticity_findings(rel, text)
     if not scan.is_header and not library:
         scan.findings += _owner_include(project, rel, text, stem, scan.defs)
     for definition in scan.defs:
@@ -472,6 +476,43 @@ def docblock_findings(rel: str, text: str, defs: list[Definition]) -> list[Findi
                 problems.append("no @return description")
         if problems:
             out.append(Finding(rel, d.line, "style.modoc", f"{d.name} docblock has {', '.join(problems)}"))
+    return out
+
+
+AUTHENTICITY_KINDS = ("original_bug", "original_quirk", "original_timing")
+"""The kinds of the original ROM. A decomp takes no other: a port bug or a hardware artifact is not in the ROM."""
+AUTHENTICITY_TAG = re.compile(r"^@authenticity\b\s*(.*)$", re.S)
+DOCBLOCK = re.compile(r"/\*\*(?!/)(.*?)\*/", re.S)
+
+
+class AuthenticityError(ValueError):
+    """An `@authenticity` tag that a decomp refuses."""
+
+
+def parse_authenticity(value: str) -> tuple[str, str]:
+    """The kind and the plain reason of the text after `@authenticity`, written `<kind>: <plain reason>`."""
+    kind, _, reason = value.partition(":")
+    kind, reason = kind.strip(), " ".join(reason.split())
+    if kind not in AUTHENTICITY_KINDS:
+        named = f"kind {kind}" if kind else "an empty kind"
+        raise AuthenticityError(f"@authenticity has {named}, a decomp takes only {', '.join(AUTHENTICITY_KINDS)}")
+    if not reason:
+        raise AuthenticityError(f"@authenticity {kind} has an empty reason, write `{kind}: <plain reason>`")
+    return kind, reason
+
+
+def authenticity_findings(rel: str, text: str) -> list[Finding]:
+    """`style.authenticity`: every `@authenticity` tag of every `/** */` docblock is one a decomp takes."""
+    out: list[Finding] = []
+    for block in DOCBLOCK.finditer(text):
+        body = block.group(1)
+        at = [i for i, line in enumerate(body.splitlines()) if re.match(r"[\s*]*@authenticity\b", line)]
+        values = [m.group(1) for tag in doc_parts(body)[1] if (m := AUTHENTICITY_TAG.match(tag))]
+        for offset, value in zip(at, values, strict=True):
+            try:
+                parse_authenticity(value)
+            except AuthenticityError as error:
+                out.append(Finding(rel, line_of(text, block.start()) + offset, "style.authenticity", str(error)))
     return out
 
 

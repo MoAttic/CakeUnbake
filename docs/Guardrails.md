@@ -75,7 +75,7 @@ An assembler macro named for an instruction rewrites that instruction in the com
 
 ## Budgets
 
-- A cheat rule, `style.machine-name` and `structure.stub-file` MUST NOT take a budget above zero.
+- A cheat rule, `style.authenticity`, `style.machine-name` and `structure.stub-file` MUST NOT take a budget above zero.
 - The rules `structure.view-struct`, `structure.header-pad-struct` and `naming.placeholder-field` MAY take a budget in `[guard.budget]`, so a legacy tree ratchets them down.
 - A finding under budget MUST still hold phase 2 open. Phase 2 reports each of these rules by name.
 - Phase 3 MUST count only the `cheat.` rules as cheats.
