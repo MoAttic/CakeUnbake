@@ -941,7 +941,9 @@ def test_a_param_description_may_continue_on_the_next_line(n64_tree: Tree) -> No
 
 def test_an_unknown_or_mismatched_param_is_refused(n64_tree: Tree) -> None:
     text = block("Adds.", "@param x the first", "@return the sum") + "int Add(int a) {\n    return a;\n}\n"
-    assert docblock_messages(n64_tree, text) == ["Add docblock has no @param a description, @param x names no parameter"]
+    assert docblock_messages(n64_tree, text) == [
+        "Add docblock has no @param a description, @param x names no parameter"
+    ]
     extra = block("Ticks.", "@param ghost nothing") + "void Tick(void) {\n}\n"
     assert docblock_messages(n64_tree, extra) == ["Tick docblock has @param ghost names no parameter"]
 
