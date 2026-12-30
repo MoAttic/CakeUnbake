@@ -11,8 +11,8 @@ Data bytes count exact only where a placed object's data section equals the orig
 progress.json is schema 2: one cart per version with the `code`, `data` and `functions` it holds (`matched` is
 exact and fuzzy together), the `blobs` and the `container` bytes, and the parsed `header` block the plugin reads.
 Every image byte is one of code, data, blobs or container. `container.total` counts the header bytes and the bytes
-outside code, data, compressed and decoded blocks that the plugin names executable format or linker bytes. `blobs`
-are the rest. The README `all` and version rows are the weighted score of `phase1/weighted.py`.
+outside code, data, compressed and decoded blocks that the plugin names executable format or linker bytes, and the
+decoded entries of kind `padding` or `fill` that hold only 0x00 or only 0xFF. `blobs` are the rest. The README `all` and version rows are the weighted score of `phase1/weighted.py`.
 `code.packed` and `data.packed` are the parts of the code and data held only compressed in the image:
 they count as code and data, but their bytes are not bytes of the ROM, so sums over the ROM leave them out.
 `packed_rom` is the ROM bytes of the compressed blocks, each credited exact and fuzzy in the proportion of its unpacked
@@ -213,6 +213,29 @@ def read_decoded(path: Path, head: int, rom_size: int, taken: list[tuple[int, in
     return Decoded(_joined(out[True]), _joined(out[False]))
 
 
+FILL_KINDS = frozenset({"padding", "fill"})
+
+
+def split_fill(decoded: Decoded, data: bytes) -> tuple[Decoded, list[tuple[int, int]]]:
+    """The decoded entries without their alignment fill, and the fill spans.
+
+    A decoder that reads fill proves it, but the bytes are still linker alignment fill: they belong to the container,
+    not to the blobs. An entry is fill when its kind says so and it holds only 0x00 or only 0xFF.
+    """
+    fill: list[tuple[int, int]] = []
+
+    def keep(entry: list[Any]) -> bool:
+        _name, start, size, kind = entry
+        gap = data[start : start + size]
+        if kind not in FILL_KINDS or gap[:1] not in (b"\x00", b"\xff") or gap.count(gap[:1]) != size:
+            return True
+        fill.append((start, start + size))
+        return False
+
+    kept = Decoded([e for e in decoded.exact if keep(e)], [e for e in decoded.estimate if keep(e)])
+    return kept, fill
+
+
 def _bucket(exact: int, fuzzy: int, total: int) -> dict[str, int]:
     return {"matched": exact + fuzzy, "total": total, "exact": exact, "fuzzy": fuzzy}
 
@@ -359,12 +382,12 @@ def measure(
             f"{decoded_file} is not there: this project declares blob decoding, run its blob decoders "
             "(make blobs-decoded) before cakeunbake report"
         )
-    decoded = read_decoded(decoded_file, head, len(program.data), taken)
-    claimed = merge([*taken, *((e[1], e[1] + e[2]) for e in [*decoded.exact, *decoded.estimate])])
+    decoded, decoded_fill = split_fill(read_decoded(decoded_file, head, len(program.data), taken), program.data)
+    claimed = merge([*taken, *decoded_fill, *((e[1], e[1] + e[2]) for e in [*decoded.exact, *decoded.estimate])])
     unclaimed = _subtract([(head, len(program.data))], claimed)
     fill = plugin.container_spans(program, unclaimed)
     fill_total = sum(b - a for a, b in fill)
-    container_total = head + fill_total
+    container_total = head + fill_total + sum(b - a for a, b in decoded_fill)
     blobs_done = sum(int(e[2]) for e in decoded.exact)
     blobs_estimate = sum(int(e[2]) for e in decoded.estimate)
     blobs_total = sum(b - a for a, b in unclaimed) - fill_total + blobs_done + blobs_estimate

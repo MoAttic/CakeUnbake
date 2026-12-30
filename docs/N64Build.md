@@ -72,3 +72,5 @@ The file is a list of `{start, end, name, kind, exact}` objects. Any other entry
 - `exact = false`: a decoder or a token replay accepted the bytes. The report counts these as `blobs.estimate` and shows them as the `~` share of the blobs bar.
 
 A tree declares blob decoding with a `blobs-decoded` target in its `Makefile`, or with `blobs_decoded = true` under `[report]`. `cakeunbake report` then stops with an error when any version lacks `build/<v>/blobs-decoded.json`, and writes nothing.
+
+A decoded span of kind `padding` or `fill` that holds only 0x00 or only 0xFF is alignment fill. The report counts it as `container`, not as `blobs`.

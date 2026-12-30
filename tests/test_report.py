@@ -293,6 +293,27 @@ def test_the_n64_report_keeps_dead_code_in_code_and_fill_in_the_container(n64_tr
     assert sum(cart[k]["total"] for k in ("code", "data", "blobs", "container")) == cart["rom_size"]
 
 
+def test_a_decoded_fill_run_counts_as_container_not_as_blobs(n64_tree: Tree) -> None:
+    assert run_n64(n64_tree, "dig") == 0
+    seed_n64_map(n64_tree)
+    seed_n64_build(n64_tree)
+    project = load(n64_tree.root)
+    version = project.versions[0]
+    program = load_program(n64, version)
+    end = len(program.data)
+    program = dataclasses.replace(program, data=program.data + b"\xff" * 16 + b"\x22" * 8 + b"\x00" * 24)
+    spans = [
+        {"start": end, "end": end + 16, "name": "f", "kind": "padding", "exact": True},
+        {"start": end + 16, "end": end + 24, "name": "v", "kind": "padding", "exact": True},
+        {"start": end + 24, "end": end + 48, "name": "z", "kind": "fill", "exact": True},
+    ]
+    (project.build / "us" / "blobs-decoded.json").write_text(json.dumps(spans))
+    cart = measure(project, n64, version, program).cart
+    assert cart["container"] == {"total": 0x1000 + 16 + 24}
+    assert cart["blobs"] == {"decoded": 8, "estimate": 0, "total": 8}
+    assert sum(cart[k]["total"] for k in ("code", "data", "blobs", "container")) == cart["rom_size"]
+
+
 def test_the_ps2_report_counts_the_elf_format_as_container(ps2_tree: Tree) -> None:
     assert run_n64(ps2_tree, "dig") == 0
     seed_ps2_map(ps2_tree)
