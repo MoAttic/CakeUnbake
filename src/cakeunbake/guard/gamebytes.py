@@ -29,6 +29,7 @@ HEX_LINE_RUN = 4
 SECTION_HEX_ARRAY = re.compile(rb"__attribute__\s*\(\s*\(\s*section\s*\([^)]+\)\s*\)\s*\)\s*=\s*\{([^{}]*)\}", re.S)
 HEX_WORD = re.compile(rb"\b0x[0-9a-fA-F]{8}\b")
 SECTION_WORDS = 12
+BINARY_RULE = "hygiene.binary-content"
 HEX_DUMP = "a raw hex word array dump in C source"
 
 
@@ -74,7 +75,7 @@ def content_findings(rel: str, data: bytes) -> list[Finding]:
     if rel.startswith("docs/") and rel.lower().endswith(".png") and data.startswith(PNG_MAGIC):
         return out
     if b"\0" in data:
-        out.append(Finding("hygiene.binary-content", rel, "binary content is never tracked"))
+        out.append(Finding(BINARY_RULE, rel, "binary content is never tracked"))
         return out
     dump = _data_dump(rel, data)
     if dump:

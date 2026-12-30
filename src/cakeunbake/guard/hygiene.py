@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 from cakeunbake.guard.finding import Finding
-from cakeunbake.guard.gamebytes import content_findings
+from cakeunbake.guard.gamebytes import BINARY_RULE, content_findings
 
 ROM_SUFFIXES = frozenset(
     {
@@ -175,8 +175,10 @@ def file_findings(root: Path, files: list[Path]) -> list[Finding]:
         rel = _rel(root, path)
         head = _head(path)
         size = path.stat().st_size
-        out += content_findings(rel, path.read_bytes())
-        out += _kind_findings(rel, path, head, size)
+        kind = _kind_findings(rel, path, head, size)
+        content = content_findings(rel, path.read_bytes())
+        # A file refused for its kind is not refused a second time for holding binary content.
+        out += kind + [finding for finding in content if not (kind and finding.rule == BINARY_RULE)]
         if b"\0" not in head and size <= LARGE_BINARY:
             out += _text_findings(rel, path.read_text(errors="replace"))
     return out

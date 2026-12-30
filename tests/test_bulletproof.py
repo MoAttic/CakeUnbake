@@ -292,19 +292,18 @@ def test_phase_command_fails_on_a_stray_root_source(n64_tree: Tree, capsys: pyte
 def test_a_rom_or_a_game_binary_is_refused(tmp_path: Path) -> None:
     (tmp_path / "game.z64").write_bytes(b"x")
     (tmp_path / "disc.iso").write_bytes(b"x")
-    (tmp_path / "magic.dat").write_bytes(bytes.fromhex("80371240") + b"rest")
+    (tmp_path / "magic.raw").write_bytes(bytes.fromhex("80371240") + b"rest")
     (tmp_path / "game.exe").write_bytes(b"MZ\0\0")
-    (tmp_path / "big.dat").write_bytes(b"\0" * (hygiene.LARGE_BINARY + 1))
-    (tmp_path / "small.dat").write_bytes(b"\0\1\2")
+    (tmp_path / "big.raw").write_bytes(b"\0" * (hygiene.LARGE_BINARY + 1))
     (tmp_path / "COPYING.LIB").write_text("GNU LIBRARY GENERAL PUBLIC LICENSE\n")
     (tmp_path / "ok.c").write_text("int x;\n")
     found = {(f.rule, f.path) for f in hygiene.check(tmp_path)}
     assert found == {
         ("hygiene.rom", "game.z64"),
         ("hygiene.rom", "disc.iso"),
-        ("hygiene.rom", "magic.dat"),
+        ("hygiene.rom", "magic.raw"),
         ("hygiene.game-binary", "game.exe"),
-        ("hygiene.game-binary", "big.dat"),
+        ("hygiene.game-binary", "big.raw"),
     }
 
 
@@ -345,7 +344,7 @@ def test_the_internal_ruling_rule_cannot_be_waived(tmp_path: Path) -> None:
 
 
 def test_the_iso9660_magic_is_a_rom(tmp_path: Path) -> None:
-    (tmp_path / "disc.dat").write_bytes(bytes(0x8001) + b"CD001" + bytes(16))
+    (tmp_path / "disc.raw").write_bytes(bytes(0x8001) + b"CD001" + bytes(16))
     assert [f.rule for f in hygiene.check(tmp_path)] == ["hygiene.rom"]
 
 

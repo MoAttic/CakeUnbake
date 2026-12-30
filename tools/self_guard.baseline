@@ -90,7 +90,7 @@ clean.file-lines src/cakeunbake/guard/cheats.py 253
 clean.file-lines src/cakeunbake/guard/lint.py 198
 clean.file-lines src/cakeunbake/guard/spec.py 372
 clean.file-lines src/cakeunbake/phase1/report.py 418
-clean.file-lines tests/test_bulletproof.py 3
+clean.file-lines tests/test_bulletproof.py 2
 clean.file-lines tests/test_guard.py 537
 clean.file-lines tests/test_spec.py 177
 clean.function-lines src/cakeunbake/cli.py 27
