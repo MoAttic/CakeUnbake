@@ -42,7 +42,7 @@ def _wiki_mirror(args: argparse.Namespace) -> int:
 
 def add_commands(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     """Add `hygiene`, `commit-msg` and `wiki-mirror` to the `cakeunbake` command."""
-    tree = sub.add_parser("hygiene", help="the tracked files and commits of a decomp, with no dump and no build")
+    tree = sub.add_parser("hygiene", help="the tracked files of a decomp, with no dump and no build")
     tree.set_defaults(run=_hygiene)
 
     hook = sub.add_parser("commit-msg", help="the commit-msg hook: refuse a message that breaks a commit rule")

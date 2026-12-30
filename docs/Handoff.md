@@ -32,7 +32,7 @@ The exit code MUST be 1 when any guard that ran has a finding.
 - A tree MUST NOT track a private host name, a private address or an absolute host path.
 - A commit MUST be one `type(scope): subject` line. It MUST NOT carry an AI trailer.
 - A `commit-msg` hook SHOULD run `cakeunbake commit-msg`, which also refuses a second sentence and a second author.
-- `cakeunbake hygiene` runs these rules alone. It needs no dump and no build.
+- `cakeunbake hygiene` runs the file rules alone. It reads no commit and needs no dump and no build.
 - A tracked text file and a commit message MUST NOT write an internal ruling number. Rule `hygiene.internal-ruling` has no waiver.
 
 ## Code rules

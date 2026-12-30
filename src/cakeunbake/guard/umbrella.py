@@ -55,10 +55,13 @@ def _spec(root: Path) -> list[Finding]:
 
 
 def tree_findings(root: Path) -> list[Finding]:
-    """The hygiene of a decomp: its files, its commits and the stubs of its data only units."""
+    """The hygiene of the tracked tree of a decomp: its files and the stubs of its data only units.
+
+    No commit is read, so a tree can be checked before its commit is written.
+    """
     if not (root / FILE_NAME).is_file():
         raise ProjectError(f"{root} has no {FILE_NAME}: hygiene reads decomps only")
-    return hygiene.check(root) + stubs.check(load(root))
+    return hygiene.file_findings(root, hygiene.tracked_files(root)) + stubs.check(load(root))
 
 
 def run(root: Path) -> list[Outcome]:
@@ -70,7 +73,7 @@ def run(root: Path) -> list[Outcome]:
     if not (root / FILE_NAME).is_file():
         raise ProjectError(f"{root} has no {FILE_NAME}: check reads decomps only, motech_guard checks native code")
     plan: list[tuple[str, Callable[[], list[Finding]]]] = [
-        ("hygiene", lambda: tree_findings(root)),
+        ("hygiene", lambda: tree_findings(root) + hygiene.commit_findings(root)),
         ("lint", lambda: _lint(root)),
         ("phase", lambda: _structure(root)),
         ("readme", lambda: readme.check(root)),
