@@ -46,16 +46,9 @@ from xml.sax.saxutils import escape
 
 from cakeunbake.guard.finding import Finding
 from cakeunbake.guard.hygiene import tracked_files
-from cakeunbake.guard.lint import (
-    PARAM_TAG,
-    AuthenticityError,
-    doc_parts,
-    docblock,
-    is_library_path,
-    parse_authenticity,
-    tracked_sources,
-)
+from cakeunbake.guard.lint import is_library_path, tracked_sources
 from cakeunbake.guard.source import definitions, language, strip, type_definitions
+from cakeunbake.guard.tags import Doc, authenticity_problems, docblock, flat, parse_doc
 from cakeunbake.language import is_header
 from cakeunbake.project import Project, ProjectError
 
@@ -85,7 +78,6 @@ GENERATED = "<!-- cakeunbake:generated, do not edit by hand -->"
 BEGIN = "<!-- cakeunbake:modules:begin -->"
 END = "<!-- cakeunbake:modules:end -->"
 BLOCK = re.compile(r"/\*\*(?!/)(.*?)\*/", re.S)
-TAG = re.compile(r"^@(\w+)\b\s*(.*)$", re.S)
 MODULE_TAG = re.compile(r"^[ \t]*(?:/\*\*|\*)?[ \t]*@module\b", re.M)
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)[">]', re.M)
 
@@ -109,35 +101,6 @@ class Overview:
 def overview_of(project: Project) -> Overview | None:
     """The overview of a project, or None when it sets no `map_link`."""
     return Overview(project.map_link, project.map_version) if project.map_link else None
-
-
-@dataclass
-class Doc:
-    summary: str = ""
-    params: list[tuple[str, str]] = field(default_factory=list)
-    returns: str = ""
-    notes: list[str] = field(default_factory=list)
-    behaviors: list[str] = field(default_factory=list)
-    invariants: list[str] = field(default_factory=list)
-    authenticity: list[tuple[str, str]] = field(default_factory=list)
-    bugs: list[str] = field(default_factory=list)
-    hazards: list[str] = field(default_factory=list)
-    blobs: list[str] = field(default_factory=list)
-
-    @property
-    def empty(self) -> bool:
-        return not (
-            self.summary
-            or self.params
-            or self.returns
-            or self.notes
-            or self.behaviors
-            or self.invariants
-            or self.authenticity
-            or self.bugs
-            or self.hazards
-            or self.blobs
-        )
 
 
 @dataclass
@@ -190,33 +153,6 @@ class Page:
         return [(s, text) for s in self.symbols for text in s.doc.blobs]
 
 
-def _flat(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def parse_doc(body: str) -> Doc:
-    """The tags of one docblock body."""
-    summary, tags = doc_parts(body)
-    doc = Doc(summary=_flat(summary))
-    for tag in tags:
-        if m := PARAM_TAG.match(tag):
-            doc.params.append((m.group(1), _flat(m.group(2))))
-            continue
-        found = TAG.match(tag)
-        if not found:
-            continue
-        name, text = found.group(1), _flat(found.group(2))
-        if name in ("return", "returns"):
-            doc.returns = text
-        elif name == "note":
-            doc.notes.append(text)
-        elif name == "authenticity":
-            doc.authenticity.append(parse_authenticity(text))
-        elif name in ("behavior", "invariant", "bug", "hazard", "blob"):
-            getattr(doc, f"{name}s").append(text)
-    return doc
-
-
 def _symbol_doc(text: str, start: int) -> Doc:
     body = docblock(text, start)
     return Doc() if body is None else parse_doc(body)
@@ -234,8 +170,8 @@ def symbols(text: str, rel: str) -> list[Symbol]:
         doc = _symbol_doc(text, d.start)
         if not d.body and not (header and not doc.empty):
             continue
-        head = _flat(d.header_text)
-        signature = f"{head}{'' if head.endswith('*') else ' '}{d.name}({_flat(d.params)})"
+        head = flat(d.header_text)
+        signature = f"{head}{'' if head.endswith('*') else ' '}{d.name}({flat(d.params)})"
         out.append(Symbol(d.name, "function", d.line, signature, not d.static, rel, doc, prototype=not d.body))
     for t in type_definitions(code):
         signature = f"{t.kind} {t.name}" + (f" (typedef {t.alias})" if t.alias else "")
@@ -297,6 +233,14 @@ def _owner(target: str, from_rel: str, units: dict[str, str]) -> str | None:
     return None
 
 
+def _refuse_tags(rel: str, text: str) -> None:
+    """Fail on a tag the handbook does not take."""
+    if MODULE_TAG.search(text):
+        raise SpecError(f"{rel} carries @module, the tag is gone: the path of the unit names its page, delete it")
+    for line, message in authenticity_problems(text):
+        raise SpecError(f"{rel}:{line}: {message}")
+
+
 def build_pages(root: Path, sources: list[Path]) -> list[Page]:
     """The mirrored pages of the units, sorted by folder then name, with `Uses` and `Used By` from includes.
 
@@ -312,13 +256,9 @@ def build_pages(root: Path, sources: list[Path]) -> list[Page]:
         if SKIPPED_DIRS & set(Path(rel).parts[:-1]):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if MODULE_TAG.search(text):
-            raise SpecError(f"{rel} carries @module, the tag is gone: the path of the unit names its page, delete it")
+        _refuse_tags(rel, text)
         texts[rel] = text
-        try:
-            found = symbols(text, rel)
-        except AuthenticityError as error:
-            raise SpecError(f"{rel}: {error}") from error
+        found = symbols(text, rel)
         if not found:
             continue
         top, dirs, stem = split_code_path(rel)
@@ -401,8 +341,7 @@ def source_page(pages: list[Page], i: int, by_key: dict[str, Page], labels: dict
         for s in found:
             end = ";" if s.kind == "function" else ""
             lines += [f"### {s.title}", "", "```c", f"{s.signature}{end}", "```", ""]
-            for kind, reason in s.doc.authenticity:
-                lines += [f"Authenticity: `{kind}`: {reason}", ""]
+            lines += s.doc.stamp_paragraphs
             for label, items in (
                 ("Original bug", s.doc.bugs),
                 ("Pointer hazard", s.doc.hazards),
@@ -450,11 +389,7 @@ def header_page(pages: list[Page], labels: dict[str, str]) -> str:
         lbl = labels[page.key]
         lines += [f"## {rel}", "", f"Page: [{lbl}]({rel_link(here, page.relpath)})", ""]
         for s in (s for s in page.symbols if s.path == rel):
-            notes = [
-                *(f"Authenticity: `{kind}`: {reason}" for kind, reason in s.doc.authenticity),
-                *(f"Bug: {b}" for b in s.doc.bugs),
-                *(f"Hazard: {h}" for h in s.doc.hazards),
-            ]
+            notes = [*s.doc.stamps, *(f"Bug: {b}" for b in s.doc.bugs), *(f"Hazard: {h}" for h in s.doc.hazards)]
             text = " ".join([s.doc.summary or "No docblock yet.", *notes])
             lines.append(f"- [{lbl} {s.title}]({rel_link(here, page.relpath, s.anchor)}): {text}")
         lines.append("")

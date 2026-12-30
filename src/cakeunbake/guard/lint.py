@@ -72,6 +72,7 @@ from cakeunbake.guard.cheats import (
 )
 from cakeunbake.guard.fields import Readers
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
+from cakeunbake.guard.tags import AUTHENTICITY_RULE, PARAM_TAG, authenticity_problems, doc_parts, docblock
 from cakeunbake.guard.unread import Slots
 from cakeunbake.language import for_path, header_suffixes, is_header
 from cakeunbake.plugin import ConsolePlugin
@@ -104,7 +105,7 @@ CHEATS = (
     "raw-word",
     "incbin",
 )
-UNWAIVABLE_PREFIXES = ("cheat.", "structure.stub-file", "style.authenticity", "style.machine-name")
+UNWAIVABLE_PREFIXES = ("cheat.", "structure.stub-file", AUTHENTICITY_RULE, "style.machine-name")
 """A rule that starts with one of these takes no budget above zero: a cheat is never waived. The view struct, header
 pad struct and placeholder field rules take a budget, so a legacy tree ratchets them down."""
 RULES = frozenset(
@@ -125,7 +126,7 @@ RULES = frozenset(
         "naming.raw-file",
         "naming.reserved",
         "naming.type",
-        "style.authenticity",
+        AUTHENTICITY_RULE,
         "style.decompiler-temp",
         "style.local-pad-struct",
         "style.modoc",
@@ -337,8 +338,7 @@ def scan_file(
             )
     scan.defs = definitions(code)
     if not library:
-        scan.findings += docblock_findings(rel, text, scan.defs)
-        scan.findings += authenticity_findings(rel, text)
+        scan.findings += docblock_findings(rel, text, scan.defs) + authenticity_findings(rel, text)
     if not scan.is_header and not library:
         scan.findings += _owner_include(project, rel, text, stem, scan.defs)
     for definition in scan.defs:
@@ -360,39 +360,12 @@ def scan_file(
     return scan
 
 
-PARAM_TAG = re.compile(r"^@param(?:\[\s*(?:in|out|in\s*,\s*out)\s*\])?\s*(\w*)\s*(.*)$", re.S)
 QUALIFIERS = frozenset({"const", "volatile", "register", "struct", "union", "enum"})
 MAX_SUMMARY_LINES = 4
 MAX_SUMMARY_CHARS = 400
 MAX_PARAGRAPHS = 1
 MAX_NOTE_CHARS = 600
 NON_TYPE = frozenset({"static", "inline", "extern", "const", "volatile", "register", "__inline__", "__inline"})
-
-
-def docblock(text: str, start: int) -> str | None:
-    """The body of the `/** ... */` block that ends right before `start`, or None when another thing precedes."""
-    before = text[:start].rstrip()
-    if not before.endswith("*/"):
-        return None
-    open_at = before.rfind("/*")
-    if open_at < 0 or not before.startswith("/**", open_at) or before.startswith("/**/", open_at):
-        return None
-    return before[open_at + 3 : -2]
-
-
-def doc_parts(body: str) -> tuple[str, list[str]]:
-    """The summary text and the list of tag texts (each starting with `@`) of a docblock body."""
-    lines = [re.sub(r"^\s*\*+ ?", "", line).strip() for line in body.splitlines()]
-    summary: list[str] = []
-    tags: list[str] = []
-    for line in lines:
-        if line.startswith("@"):
-            tags.append(line)
-        elif tags:
-            tags[-1] += " " + line
-        else:
-            summary.append(line)
-    return "\n".join(summary).strip(), [t.strip() for t in tags]
 
 
 def rambling(summary: str) -> str:
@@ -479,41 +452,9 @@ def docblock_findings(rel: str, text: str, defs: list[Definition]) -> list[Findi
     return out
 
 
-AUTHENTICITY_KINDS = ("original_bug", "original_quirk", "original_timing")
-"""The kinds of the original ROM. A decomp takes no other: a port bug or a hardware artifact is not in the ROM."""
-AUTHENTICITY_TAG = re.compile(r"^@authenticity\b\s*(.*)$", re.S)
-DOCBLOCK = re.compile(r"/\*\*(?!/)(.*?)\*/", re.S)
-
-
-class AuthenticityError(ValueError):
-    """An `@authenticity` tag that a decomp refuses."""
-
-
-def parse_authenticity(value: str) -> tuple[str, str]:
-    """The kind and the plain reason of the text after `@authenticity`, written `<kind>: <plain reason>`."""
-    kind, _, reason = value.partition(":")
-    kind, reason = kind.strip(), " ".join(reason.split())
-    if kind not in AUTHENTICITY_KINDS:
-        named = f"kind {kind}" if kind else "an empty kind"
-        raise AuthenticityError(f"@authenticity has {named}, a decomp takes only {', '.join(AUTHENTICITY_KINDS)}")
-    if not reason:
-        raise AuthenticityError(f"@authenticity {kind} has an empty reason, write `{kind}: <plain reason>`")
-    return kind, reason
-
-
 def authenticity_findings(rel: str, text: str) -> list[Finding]:
     """`style.authenticity`: every `@authenticity` tag of every `/** */` docblock is one a decomp takes."""
-    out: list[Finding] = []
-    for block in DOCBLOCK.finditer(text):
-        body = block.group(1)
-        at = [i for i, line in enumerate(body.splitlines()) if re.match(r"[\s*]*@authenticity\b", line)]
-        values = [m.group(1) for tag in doc_parts(body)[1] if (m := AUTHENTICITY_TAG.match(tag))]
-        for offset, value in zip(at, values, strict=True):
-            try:
-                parse_authenticity(value)
-            except AuthenticityError as error:
-                out.append(Finding(rel, line_of(text, block.start()) + offset, "style.authenticity", str(error)))
-    return out
+    return [Finding(rel, line, AUTHENTICITY_RULE, message) for line, message in authenticity_problems(text)]
 
 
 INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]', re.M)

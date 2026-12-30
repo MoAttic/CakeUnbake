@@ -110,7 +110,7 @@ uses = ["base", "plugin"]
 name = "source"
 files = [
     "guard/source.py", "guard/padnames.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
-    "guard/romcheck.py", "guard/hardware.py", "guard/stubs.py",
+    "guard/romcheck.py", "guard/hardware.py", "guard/stubs.py", "guard/tags.py",
 ]
 uses = ["base", "binary", "model", "plugin"]
 

@@ -16,7 +16,6 @@ clean.boolean-chain src/cakeunbake/guard/phase.py 4
 clean.boolean-chain src/cakeunbake/guard/readme.py 3
 clean.boolean-chain src/cakeunbake/guard/shadow.py 1
 clean.boolean-chain src/cakeunbake/guard/source.py 1
-clean.boolean-chain src/cakeunbake/guard/spec.py 1
 clean.boolean-chain src/cakeunbake/phase1/coverage.py 2
 clean.boolean-chain src/cakeunbake/phase1/link.py 2
 clean.boolean-chain src/cakeunbake/phase1/report.py 4
@@ -40,7 +39,7 @@ clean.cognitive src/cakeunbake/guard/readme.py 14
 clean.cognitive src/cakeunbake/guard/romcheck.py 28
 clean.cognitive src/cakeunbake/guard/shadow.py 14
 clean.cognitive src/cakeunbake/guard/source.py 17
-clean.cognitive src/cakeunbake/guard/spec.py 53
+clean.cognitive src/cakeunbake/guard/spec.py 51
 clean.cognitive src/cakeunbake/guard/wiki.py 46
 clean.cognitive src/cakeunbake/language.py 5
 clean.cognitive src/cakeunbake/phase1/coverage.py 11
@@ -71,7 +70,7 @@ clean.cyclomatic src/cakeunbake/guard/readme.py 48
 clean.cyclomatic src/cakeunbake/guard/romcheck.py 10
 clean.cyclomatic src/cakeunbake/guard/shadow.py 19
 clean.cyclomatic src/cakeunbake/guard/source.py 4
-clean.cyclomatic src/cakeunbake/guard/spec.py 37
+clean.cyclomatic src/cakeunbake/guard/spec.py 36
 clean.cyclomatic src/cakeunbake/guard/unread.py 10
 clean.cyclomatic src/cakeunbake/guard/wiki.py 26
 clean.cyclomatic src/cakeunbake/language.py 2
@@ -87,11 +86,11 @@ clean.duplicate-code src/cakeunbake/phase1/report.py 4
 clean.duplicate-code src/cakeunbake/plugin.py 5
 clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 253
-clean.file-lines src/cakeunbake/guard/lint.py 198
-clean.file-lines src/cakeunbake/guard/spec.py 372
+clean.file-lines src/cakeunbake/guard/lint.py 180
+clean.file-lines src/cakeunbake/guard/spec.py 331
 clean.file-lines src/cakeunbake/phase1/report.py 410
 clean.file-lines tests/test_bulletproof.py 2
-clean.file-lines tests/test_guard.py 537
+clean.file-lines tests/test_guard.py 536
 clean.file-lines tests/test_spec.py 177
 clean.function-lines src/cakeunbake/cli.py 27
 clean.function-lines src/cakeunbake/dig/mdebug.py 37
@@ -111,7 +110,7 @@ clean.function-statements src/cakeunbake/dig/proposal.py 8
 clean.function-statements src/cakeunbake/dig/stabs.py 5
 clean.function-statements src/cakeunbake/guard/lint.py 27
 clean.function-statements src/cakeunbake/guard/phase.py 26
-clean.function-statements src/cakeunbake/guard/spec.py 12
+clean.function-statements src/cakeunbake/guard/spec.py 11
 clean.function-statements src/cakeunbake/guard/wiki.py 2
 clean.function-statements src/cakeunbake/phase1/history.py 7
 clean.function-statements src/cakeunbake/phase1/link.py 24
@@ -138,7 +137,6 @@ clean.magic-number src/cakeunbake/dig/stabs.py 2
 clean.magic-number src/cakeunbake/dig/strings.py 1
 clean.magic-number src/cakeunbake/guard/hygiene.py 4
 clean.magic-number src/cakeunbake/guard/layout.py 17
-clean.magic-number src/cakeunbake/guard/lint.py 1
 clean.magic-number src/cakeunbake/guard/phase.py 4
 clean.magic-number src/cakeunbake/guard/ratchet.py 1
 clean.magic-number src/cakeunbake/guard/readme.py 7
@@ -248,7 +246,7 @@ ruff.D101 src/cakeunbake/guard/layout.py 2
 ruff.D101 src/cakeunbake/guard/lint.py 2
 ruff.D101 src/cakeunbake/guard/phase.py 1
 ruff.D101 src/cakeunbake/guard/source.py 2
-ruff.D101 src/cakeunbake/guard/spec.py 2
+ruff.D101 src/cakeunbake/guard/spec.py 1
 ruff.D101 src/cakeunbake/guard/umbrella.py 1
 ruff.D101 src/cakeunbake/host.py 1
 ruff.D101 src/cakeunbake/phase1/coverage.py 1
@@ -275,7 +273,7 @@ ruff.D102 src/cakeunbake/dig/symtab.py 1
 ruff.D102 src/cakeunbake/guard/finding.py 1
 ruff.D102 src/cakeunbake/guard/lint.py 3
 ruff.D102 src/cakeunbake/guard/phase.py 1
-ruff.D102 src/cakeunbake/guard/spec.py 8
+ruff.D102 src/cakeunbake/guard/spec.py 7
 ruff.D102 src/cakeunbake/guard/umbrella.py 1
 ruff.D102 src/cakeunbake/language.py 2
 ruff.D102 src/cakeunbake/phase1/coverage.py 4

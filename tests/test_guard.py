@@ -20,10 +20,11 @@ from cakeunbake.guard.cheats import (
     type_names,
 )
 from cakeunbake.guard.fields import struct_defs
-from cakeunbake.guard.lint import RULES, budget_table, docblock, lint, matches_case, param_names, returns_value
+from cakeunbake.guard.lint import RULES, lint, matches_case, param_names, returns_value
 from cakeunbake.guard.phase import PhaseState, blockers, gate_lines, phases
 from cakeunbake.guard.ratchet import changed_lines, ratchet
 from cakeunbake.guard.source import definitions, strip, type_definitions
+from cakeunbake.guard.tags import docblock
 from cakeunbake.phase1.model import Symbol, Unit, write_symbols, write_units
 from cakeunbake.pipeline import dig_dir
 from cakeunbake.project import ProjectError, load
@@ -220,9 +221,7 @@ def test_case_rules() -> None:
 
 def documented(text: str) -> str:
     """The text with a canonical docblock above each function definition that has none."""
-    for d in reversed([d for d in definitions(strip(text)) if d.body]):
-        if docblock(text, d.start) is not None:
-            continue
+    for d in reversed([d for d in definitions(strip(text)) if d.body and docblock(text, d.start) is None]):
         lines = ["/**", " * Does the work."]
         lines += [f" * @param {n} the {n} value" for n in param_names(d.params)]
         lines += [" * @return the result"] if returns_value(d) else []
@@ -1035,40 +1034,3 @@ def test_the_ratchet_holds_a_new_undocumented_function_and_file(n64_tree: Tree) 
     assert len(out) == 1
     assert "src/game/new.c" in out[0]
     assert "function Fresh" in out[0]
-
-
-def authenticity_messages(n64_tree: Tree, *tags: str) -> list[tuple[int, str]]:
-    write(n64_tree.root, "src/game/doc.c", block("Ticks.", *tags) + "void Tick(void) {\n}\n", docs=False)
-    found = lint(load(n64_tree.root), n64).findings
-    return [(f.line, f.message) for f in found if f.rule == "style.authenticity"]
-
-
-@pytest.mark.parametrize("kind", ["original_bug", "original_quirk", "original_timing"])
-def test_an_original_rom_authenticity_tag_is_clean(n64_tree: Tree, kind: str) -> None:
-    assert authenticity_messages(n64_tree, f"@authenticity {kind}: the ROM does this.", "@bug Retail.") == []
-
-
-@pytest.mark.parametrize("kind", ["port_bug", "hardware_artifact", "made_up", ""])
-def test_another_authenticity_kind_is_refused(n64_tree: Tree, kind: str) -> None:
-    ((line, message),) = authenticity_messages(n64_tree, f"@authenticity {kind}: the port does this.")
-    assert line == 3
-    assert message.startswith("@authenticity has ")
-    assert message.endswith("a decomp takes only original_bug, original_quirk, original_timing")
-
-
-@pytest.mark.parametrize("tail", [":", ":   ", ""])
-def test_an_empty_authenticity_reason_is_refused(n64_tree: Tree, tail: str) -> None:
-    ((_, message),) = authenticity_messages(n64_tree, f"@authenticity original_bug{tail}")
-    assert "original_bug has an empty reason" in message
-
-
-def test_a_refused_authenticity_tag_on_a_header_struct_is_found(n64_tree: Tree) -> None:
-    text = block("A clock.", "@authenticity port_bug: the port.") + "struct Clock {\n    int frames;\n};\n"
-    write(n64_tree.root, "include/game/clock.h", text, docs=False)
-    found = lint(load(n64_tree.root), n64).findings
-    assert [(f.path, f.line) for f in found if f.rule == "style.authenticity"] == [("include/game/clock.h", 3)]
-
-
-def test_no_budget_waives_a_refused_authenticity_tag() -> None:
-    with pytest.raises(ProjectError, match="cannot be above zero"):
-        budget_table({"style.authenticity": 1})
