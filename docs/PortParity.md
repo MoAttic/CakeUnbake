@@ -75,4 +75,13 @@ A package adds a witness of its own under the entry point group `cakeunbake.witn
 
 The options MUST choose a software renderer. A core that asks for a graphics context is refused, and so is an option that the core does not know.
 
-[Parity Capture](https://github.com/MoAttic/MoTech/blob/main/docs/ParityCapture.md) holds the rules for ticks, seeds and saves.
+## Seeded save fixtures
+
+Each side of a comparison starts from one save fixture.
+
+| Original console | Fixture | Holds |
+| --- | --- | --- |
+| N64 | Controller Pak image | Profiles, progress, records |
+| PS2 | Memory Card image | Profiles, progress, records |
+
+[Parity Capture](https://github.com/MoAttic/MoTech/blob/main/docs/ParityCapture.md) holds the rules for ticks, seeds and save fixtures.
