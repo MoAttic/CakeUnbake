@@ -14,4 +14,4 @@
 - [Standalone Decomp](StandaloneDecomp)
 - [README Generator](ReadmeGenerator)
 - [N64 Build Passes](N64Build)
-- [Javadoc Style](JavadocStyle)
+- [MoDoc Style](MoDocStyle)

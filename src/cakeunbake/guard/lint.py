@@ -4,7 +4,7 @@ Rules, by family:
 
 - placeholder: counts of `func_`, `D_`, `unk`, `sub_`, `LAB_` and `code_` names and of INCLUDE_ASM stand ins.
   A count is an error only above its budget in `[guard.budget]`, so a tree ratchets them down.
-- budget: `[guard.budget]` may also name a rule below, such as `"style.javadoc" = 120`. While its findings
+- budget: `[guard.budget]` may also name a rule below, such as `"style.modoc" = 120`. While its findings
   number no more than the budget they are listed and do not fail, and above it every one is an error. A cheat rule,
   `style.machine-name` and `structure.stub-file` are unwaivable: a budget above zero for them is refused.
 - cheat: inline assembly, written out or through a macro of the file or of a header it includes, assembler
@@ -22,7 +22,7 @@ Rules, by family:
   `naming.raw-file` for a file named `code_800*`, `data_800*` or `sub_*`.
 - style: `style.decompiler-temp` for `spXX`, `temp_*`, `var_*`, `argN` and `phi_*`, and `style.local-pad-struct`
   for an inline struct in a `.c` or `.cpp` file that holds a `pad`, `gap`, `unk` or `reserved` array (a complete private
-  helper struct without them is fine), `style.javadoc` for a function definition outside `lib/` without a
+  helper struct without them is fine), `style.modoc` for a function definition outside `lib/` without a
   `/** ... */` docblock holding a summary, an `@param` per named parameter and an `@return` for a value, and
   `style.pad-access` for any `.pad`, `->pad`, `.gap` or `->gap` field
   use, so a header splits a pad into real fields without breaking a caller.
@@ -124,8 +124,8 @@ RULES = frozenset(
         "naming.reserved",
         "naming.type",
         "style.decompiler-temp",
-        "style.javadoc",
         "style.local-pad-struct",
+        "style.modoc",
         "style.pad-access",
     }
 )
@@ -334,7 +334,7 @@ def scan_file(
             )
     scan.defs = definitions(code)
     if not library:
-        scan.findings += javadoc_findings(rel, text, scan.defs)
+        scan.findings += docblock_findings(rel, text, scan.defs)
     if not scan.is_header and not library:
         scan.findings += _owner_include(project, rel, text, stem, scan.defs)
     for definition in scan.defs:
@@ -440,15 +440,15 @@ def returns_value(definition: Definition) -> bool:
     return [w for w in definition.header_text.split() if w not in NON_TYPE] != ["void"]
 
 
-def javadoc_findings(rel: str, text: str, defs: list[Definition]) -> list[Finding]:
-    """`style.javadoc`: each function definition has a `/** */` docblock with a summary, `@param` and `@return`."""
+def docblock_findings(rel: str, text: str, defs: list[Definition]) -> list[Finding]:
+    """`style.modoc`:each function definition has a `/** */` docblock with a summary, `@param` and `@return`."""
     out: list[Finding] = []
     for d in defs:
         if not d.body:
             continue
         body = docblock(text, d.start)
         if body is None:
-            out.append(Finding(rel, d.line, "style.javadoc", f"{d.name} has no /** ... */ docblock right above it"))
+            out.append(Finding(rel, d.line, "style.modoc", f"{d.name} has no /** ... */ docblock right above it"))
             continue
         summary, tags = doc_parts(body)
         problems: list[str] = []
@@ -471,7 +471,7 @@ def javadoc_findings(rel: str, text: str, defs: list[Definition]) -> list[Findin
             if not any(re.sub(r"^@returns?\b", "", t).strip() for t in returns):
                 problems.append("no @return description")
         if problems:
-            out.append(Finding(rel, d.line, "style.javadoc", f"{d.name} docblock has {', '.join(problems)}"))
+            out.append(Finding(rel, d.line, "style.modoc", f"{d.name} docblock has {', '.join(problems)}"))
     return out
 
 

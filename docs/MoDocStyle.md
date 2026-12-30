@@ -1,6 +1,6 @@
-# Javadoc Style
+# MoDoc Style
 
-CakeUnbake documentation is a C docblock standard that supports spec generation for code. Every function definition carries a `/** ... */` docblock with `@param` and `@return` tags, plus `@note` for quirks. Rule `style.javadoc` enforces it.
+CakeUnbake documentation is a C docblock standard, MoDoc, that supports spec generation for code. Every function definition carries a `/** ... */` docblock with `@param` and `@return` tags, plus `@note` for quirks. Rule `style.modoc` enforces it.
 
 ## What the rule checks
 
@@ -30,5 +30,5 @@ s32 ActorMove(Actor *actor, f32 speed) {
 
 ## Budget and ratchet
 
-- `style.javadoc` is a normal lint rule. List it in `[guard.budget]` as `"style.javadoc" = N` to hold legacy debt. Findings within the budget are listed and do not fail, and above it every one is an error. Lower the number toward `0` as functions gain docblocks.
-- `cakeunbake lint --diff <ref>` is stricter than the budget. A function that a diff touches, and every new function or file, must have canonical Javadoc now. The count it had before does not excuse it.
+- `style.modoc` is a normal lint rule. List it in `[guard.budget]` as `"style.modoc" = N` to hold legacy debt. Findings within the budget are listed and do not fail, and above it every one is an error. Lower the number toward `0` as functions gain docblocks.
+- `cakeunbake lint --diff <ref>` is stricter than the budget. A function that a diff touches, and every new function or file, must have canonical MoDoc now. The count it had before does not excuse it.

@@ -23,7 +23,7 @@ The docblock tags, read on a function, a struct, a union and an enum:
 - `@bug text`: a bug of the original game. The page prints it right on the symbol.
 - `@hazard text`: a pointer or memory hazard. The page prints it right on the symbol.
 - `@blob text`: the span of the binary the symbol owns. `Blobs.md` lists it.
-- `@param`, `@return` and `@note` as the `style.javadoc` rule reads them.
+- `@param`, `@return` and `@note` as the `style.modoc` rule reads them.
 
 The `@module` tag is gone. The path of the unit names its page, so a unit that still carries one fails the run.
 

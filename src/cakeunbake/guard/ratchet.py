@@ -9,7 +9,7 @@ text of the file is judged by its count per rule: more than before is a failure.
 file that is new, has every smell new. Smells outside any function (a struct, an extern, a file name) are judged
 the same way under the scope `<file>`. The two cross file header rules are left to the repo wide lint.
 
-`style.javadoc` is strict: a touched function must have canonical Javadoc now, whatever it lacked before.
+`style.modoc` is strict: a touched function must have canonical MoDoc now, whatever it lacked before.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.project import Project, ProjectError
 
 FILE_SCOPE = "<file>"
-STRICT = frozenset({"style.javadoc"})
+STRICT = frozenset({"style.modoc"})
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
