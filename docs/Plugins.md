@@ -45,7 +45,7 @@ blob_kinds = ["music"]
 | Bytes | Bucket | Who names them |
 |---|---|---|
 | Sync, address, subheader and check codes | container `framing` | core |
-| System area, descriptors, path tables, folders | container `volume` | core |
+| System area, descriptors, path tables, folders, `SYSTEM.CNF` | container `volume` | core |
 | Slack, gaps and tail of one repeated byte | container `fill` | core |
 | Slack, gaps and tail of other bytes | blobs `other` | core |
 | Sections of every program | code and data | console |

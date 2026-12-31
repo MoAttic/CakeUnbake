@@ -29,6 +29,8 @@ from cakeunbake.program import Program
 from cakeunbake.project import DiscSpec
 
 ARCHIVE = "archive"
+BOOT_FILE = "SYSTEM.CNF"
+"""The file the console boots from: a record of the volume, not of the game."""
 UNREAD = "rest"
 UNIT_LIMIT = 16
 """The longest unit a filler file repeats."""
@@ -157,6 +159,8 @@ class _Partition:
 
     def file_rows(self, span: Span) -> list[Row]:
         self.files[span.path] = span
+        if span.path.upper() == BOOT_FILE:
+            return [Row(CONTAINER, disc.VOLUME, span.path, span.start, span.size)]
         name = span.path.rsplit("/", 1)[-1].upper()
         roles = (span.path in self.groups, name in self.filler, span.path in self.inputs.splits)
         if sum(roles) > 1:
@@ -208,7 +212,8 @@ class _Partition:
         for item in self.inputs.decoded:
             entry, start = self.entry_at(item)
             end = start + entry["size"]
-            held = next((i for i, r in blobs if r.path == entry["path"] and r.start <= start and end <= r.start + r.size), None)
+            inside = (i for i, r in blobs if r.path == entry["path"] and r.start <= start and end <= r.start + r.size)
+            held = next(inside, None)
             if held is None or any(start < b and a < end for a, b in taken):
                 raise DiscError(f"blobs-decoded.json {entry['path']}: the span is no blob of its own on the disc")
             taken.append((start, end))
