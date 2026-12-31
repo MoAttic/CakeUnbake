@@ -16,7 +16,7 @@ Rules, each with a finding id:
   then one row per version,
   each a weighted percentage. An overview link or image is optional. Then one single column table per version, each in
   the order of its row, with a header cell that holds its SHA256 and a body cell with the `code`, `data`,
-  `functions`, `blobs` and `linking` rows. A binary without blobs reads `N/A` in its `blobs` row.
+  `functions`, `blobs` and `linking` rows. A binary without blobs has no `blobs` row.
 - readme.license: `## License` links the CC0 1.0 `LICENSE`.
 - readme.dependencies: `## Dependencies` holds the dependency markers and only list items between them.
 - readme.heading: no H3 or deeper heading, so no cheesy subheader.
@@ -49,12 +49,13 @@ TITLE = re.compile(r"# (?P<title>\S.*) decompilation")
 INTRO = re.compile(r"A matching decompilation of \*(?P<title>.+)\*(?: for the .+)?\.")
 BAR = r"\[[█▒░]{20}\]  +\d{1,3}\.\d\d%(?: \(~\d{1,3}\.\d\d%\))?"
 TOP_ROW = re.compile(r"<code>(?P<label>\S+) +" + BAR + r"</code>")
-ROW = re.compile(r"<code>(?:(?P<label>\S+) +" + BAR + r"  [\d,]+ of [\d,]+|(?P<na>blobs) +N/A)</code>")
+ROW = re.compile(r"<code>(?P<label>\S+) +" + BAR + r"  [\d,]+ of [\d,]+</code>")
 HEAD = re.compile(r"\| (?P<version>\S+) .* SHA256 `(?P<sha>[0-9a-f]{64})` \|")
 OVERVIEW = re.compile(r'<a href="https?://[^"]+"><img src="[^"]+\.svg" width="720"></a>')
 HEADING = re.compile(r"(#{1,6}) +(.*)")
 LINK_LICENSE = "[CC0 1.0](LICENSE)"
 UNIT_ROWS = ("code", "data", "functions", "blobs", "linking")
+NO_BLOB_ROWS = tuple(x for x in UNIT_ROWS if x != "blobs")
 
 
 def _split(text: str) -> tuple[list[str], dict[str, list[str]], list[str]]:
@@ -173,8 +174,8 @@ def _table_findings(version: str, table: list[str], path: str) -> list[Finding]:
     labels = []
     for cell in cells:
         match = ROW.fullmatch(cell)
-        labels.append((match.group("label") or match.group("na")) if match else "")
-    if tuple(labels) != UNIT_ROWS:
+        labels.append(match.group("label") if match else "")
+    if tuple(labels) not in (UNIT_ROWS, NO_BLOB_ROWS):
         return [Finding("readme.progress", path, f"the table of `{version}` holds rows {', '.join(UNIT_ROWS)}")]
     return []
 

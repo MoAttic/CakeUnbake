@@ -75,7 +75,7 @@ def test_packed_data_counts_as_data_and_not_as_rom_bytes(n64_tree: Tree) -> None
     assert cart["packed_rom"] == {"exact": credit, "fuzzy": 0, "total": len(BLOCK)}
     block = readme_block(load(n64_tree.root), n64, [cart])
     assert cart["container"]["total"] == 4096
-    assert "<code>blobs     N/A</code>" in block
+    assert "<code>blobs " not in block
 
 
 def test_data_units_must_cover_the_packed_segment(n64_tree: Tree) -> None:

@@ -110,8 +110,22 @@ def test_a_progress_row_in_another_format_fails(tmp_path: Path) -> None:
     assert "readme.progress" in rules(GOLDEN.replace("100.00%", "done"), tmp_path)
 
 
+BLOBS_ROW = "<br><code>blobs     [████████████████████]  100.00%  6,987,676 of 6,987,676</code>"
+
+
 def test_a_version_table_with_a_missing_row_fails(tmp_path: Path) -> None:
-    broken = GOLDEN.replace("<br><code>blobs     [████████████████████]  100.00%  6,987,676 of 6,987,676</code>", "")
+    start = GOLDEN.index("<br><code>functions ", GOLDEN.index("| de ("))
+    broken = GOLDEN[:start] + GOLDEN[GOLDEN.index("</code>", start) + len("</code>") :]
+    assert any("table of `de`" in f.message for f in check(seed(tmp_path, broken)))
+
+
+def test_a_version_table_without_a_blobs_row_passes(tmp_path: Path) -> None:
+    assert BLOBS_ROW in GOLDEN
+    assert check(seed(tmp_path, GOLDEN.replace(BLOBS_ROW, ""))) == []
+
+
+def test_a_blobs_row_without_a_bar_fails(tmp_path: Path) -> None:
+    broken = GOLDEN.replace(BLOBS_ROW, "<br><code>blobs     N/A</code>")
     assert any("table of `de`" in f.message for f in check(seed(tmp_path, broken)))
 
 

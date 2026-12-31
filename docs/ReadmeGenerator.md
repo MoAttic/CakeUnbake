@@ -7,7 +7,7 @@
 - An optional centered Ko-fi badge on line 1. The generator always writes it.
 - Title `# <title> decompilation`, the matching decompilation line, and the no game content notice.
 - An optional centered restoration block, written only when a link or image is configured.
-- `## Progress` with the exact markers, an `all` row plus one row per version, each a [weighted score](#the-score), the optional website overview link when `map_link` is set, and one single column table per version holding its SHA256 and its code, data, functions, blobs and [linking](#the-linking-row) rows. A binary without blobs reads `N/A` in its `blobs` row.
+- `## Progress` with the exact markers, an `all` row plus one row per version, each a [weighted score](#the-score), the optional website overview link when `map_link` is set, and one single column table per version holding its SHA256 and its code, data, functions, blobs and [linking](#the-linking-row) rows. A binary without blobs has no `blobs` row.
 - `## License` and `## Dependencies` with the dependency markers.
 
 ## Configuration
@@ -41,7 +41,7 @@ Code, data and blobs each read 0 to 100% on their own, then weigh by one of two 
 | Binary | Code | Data | Blobs |
 |---|---|---|---|
 | With blobs | 80% | 12% | 8% |
-| Without blobs | 80/92 (86.96%) | 12/92 (13.04%) | N/A |
+| Without blobs | 80/92 (86.96%) | 12/92 (13.04%) | 0 |
 
 The `all` row is the plain mean of the version scores. The first figure counts clean exact bytes, and the figure after `~` counts every byte that matches. A bucket of no bytes has nothing left to match and counts as whole. The arithmetic is exact and only the shown figure is floored.
 

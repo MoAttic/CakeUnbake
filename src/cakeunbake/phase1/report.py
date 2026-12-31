@@ -650,17 +650,11 @@ def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> st
             row(
                 "functions", LABEL, int(funcs["exact"]), int(funcs["exact"]) + int(funcs["fuzzy"]), int(funcs["total"])
             ),
-            row(
-                "blobs",
-                LABEL,
-                int(blobs["decoded"]),
-                int(blobs["decoded"]) + int(blobs["estimate"]),
-                int(blobs["total"]),
-            )
-            if int(blobs["total"])
-            else f"{'blobs'.ljust(LABEL)} N/A",
-            linking_row(e),
         ]
+        if int(blobs["total"]):
+            decoded = int(blobs["decoded"])
+            lines.append(row("blobs", LABEL, decoded, decoded + int(blobs["estimate"]), int(blobs["total"])))
+        lines.append(linking_row(e))
         block.append("")
         block.append(f"| {head}{desc} SHA256 `{sha256}` |")
         block.append("|---|")

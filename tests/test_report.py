@@ -275,7 +275,19 @@ def test_the_container_weighs_nothing(tmp_path: Path) -> None:
     assert version_score(heavy) == version_score(cart)
     text = readme_block(_project(tmp_path, ["us"]), n64, [heavy])
     assert "56.52%</code><br>" in text
-    assert "<code>blobs     N/A</code>" in text
+    assert "<code>blobs " not in text
+
+
+def test_a_cart_without_blobs_has_no_blobs_row_and_no_bar_reads_na(tmp_path: Path) -> None:
+    empty = partial(_cart, rom_size=10, code=(0, 0, 0), data=(0, 0, 0), functions=(0, 0, 0), blobs=(0, 0))
+    carts = [empty("us", sha256="a" * 64), empty("eu", sha256="b" * 64)]
+    text = readme_block(_project(tmp_path, ["us", "eu"]), n64, carts)
+    tables = [line for line in text.splitlines() if line.startswith("| <pre>")]
+    assert len(tables) == len(carts)
+    for table in tables:
+        labels = [cell.split()[0] for cell in table.removeprefix("| <pre>").split("<code>")[1:]]
+        assert labels == ["code", "data", "functions", "linking"]
+    assert "n/a" not in text.lower()
 
 
 def test_the_n64_report_keeps_dead_code_in_code_and_fill_in_the_container(n64_tree: Tree) -> None:
