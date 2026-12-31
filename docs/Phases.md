@@ -15,7 +15,7 @@ A port reaches these in order after First light. All but the last close before P
 - **Interpolation and Hor plus widescreen unlock:** The picture blends poses between fixed ticks, so display rate runs free. Projection widens with the output aspect and keeps the vertical view. HUD and menus stay in a 4:3 safe area.
 - **Stabilized FPS:** Smooth audio pacing, and checked in frame time floors that fail on any hitch.
 - **Stable first light (active priority in every port):** Closes only when every milestone above holds and the floors prove hitch free startup and play. Display interrupt timing or a stick emulated mouse keeps it open, because both cause jitter.
-- **In game console and deterministic dynamic loader (near 75% decomp):** Add a Source style in game console mode paired with a deterministic dynamic level and mode loader tied into standardized demo replay code, designed cleanly for eventual in game console plugin support.
+- **In game console and deterministic dynamic loader (near 75% decomp):** Add a Source style in game console mode paired with a deterministic dynamic level and mode loader tied into standardized demo replay code, designed for eventual plugin support.
 
 ## Phase 0: Dig and Evidence
 
@@ -47,7 +47,7 @@ A port reaches these in order after First light. All but the last close before P
 - Zero unit `extern` declarations, zero inline padded struct stubs in `.c` files, zero `->pad` or `.pad` accesses, and canonical 1 to 1 owning headers. See [Organic Headers](OrganicHeaders).
 - Zero View structs and View type references via `structure.view-struct`, zero header pad structs via `structure.header-pad-struct`, and zero generic placeholder fields (`value0`, `field_0x10`) via `naming.placeholder-field`. These three take a budget so a legacy tree ratchets them down. See [Guardrails](Guardrails).
 - **Docs (iterated):** Document canonical structs, state machines, and subsystem contracts as headers crystallize organically.
-- Exit gate: zero pending recipe steps and zero lint findings with zero budget exemptions.
+- Exit gate: zero pending recipe steps and zero lint findings or budget exemptions, and a [located RNG](MilestoneGates).
 
 ## Phase 3: 100% Byte Exact Proof and Zero Cheats
 

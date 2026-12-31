@@ -11,7 +11,8 @@
 - Phase 2 recreate: the source is recreated. No recipe step is pending. There is no raw address filename, no
   placeholder name, no decompiler temporary, no raw pointer offset, no local pad struct stub, no unit extern, no
   pad field access, no unit without its owning header include, no duplicate type across headers, no View struct,
-  no header pad struct, no placeholder field and no lint error or budgeted finding of any rule.
+  no header pad struct, no placeholder field and no lint error or budgeted finding of any rule. The random
+  generator is located: `[rng]` names its draws and state, and the symbol tables hold them.
 - Phase 3 proof: one hundred percent of the functions are exact as `cakeunbake report` grades them, every version
   rebuilds to its hash of record and no cheat is left, budgeted or not. This phase unlocks the Exact Native Port.
 - Phase 4 port: cutover readiness. It reports Recomp unlocked against Exact Native Port unlocked, and is done
@@ -30,6 +31,7 @@ from pathlib import Path
 from cakeunbake.guard.cheats import TaintCache, raw_file_name
 from cakeunbake.guard.finding import Finding
 from cakeunbake.guard.lint import lint, tree_cache
+from cakeunbake.guard.rng import unlocated
 from cakeunbake.language import for_path
 from cakeunbake.phase1.coverage import (
     BlobCheck,
@@ -210,7 +212,7 @@ def phases(project: Project, plugin: ConsolePlugin, recipes: list[Path]) -> list
     by_rule = Counter(f.rule for f in report.findings)
     names = sum(report.counts.values()) + placeholder_symbols
     raw_files = by_rule["naming.raw-file"] + raw_units
-    counted = {"placeholders": names, "raw filenames": raw_files}
+    counted = {"placeholders": names, "raw filenames": raw_files, "unlocated random generator names": unlocated(project)}
     counted |= {label: by_rule[rule] for label, rule in RECREATE_RULES if rule != "naming.raw-file"}
     held = len(report.findings) - len(report.errors)
     out.append(

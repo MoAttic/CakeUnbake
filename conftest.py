@@ -27,6 +27,8 @@ A tree the tests build.
 
 N64_CODE_BASE = 0x80000400
 N64_DATA_BASE = 0x80000450
+RNG_TABLE = '[rng]\ndraws = ["PlayerUpdate"]\nstate = ["gRandomState"]\n'
+RNG_STATE = Symbol("gRandomState", N64_DATA_BASE, 4, "data", "data/rodata.s")
 
 
 @dataclass
@@ -169,7 +171,7 @@ def n64_tree(tmp_path: Path) -> Tree:
         f"vram = 0x{N64_DATA_BASE:08x}",
         "code = false",
     ]
-    (root / "cakeunbake.toml").write_text("\n".join(lines) + "\n")
+    (root / "cakeunbake.toml").write_text("\n".join(lines) + "\n" + RNG_TABLE)
     (root / "README.md").write_text(README)
     return Tree(root, dump, digest)
 

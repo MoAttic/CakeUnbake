@@ -116,7 +116,7 @@ uses = ["base", "binary", "model", "plugin"]
 
 [[module]]
 name = "lint"
-files = ["guard/lint.py", "guard/ratchet.py"]
+files = ["guard/lint.py", "guard/ratchet.py", "guard/rng.py"]
 uses = ["dig", "plugin", "source"]
 
 [[module]]

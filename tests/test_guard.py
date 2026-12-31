@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import Tree, seed_build
+from conftest import RNG_STATE, Tree, seed_build
 from fake_git import git, repositories  # noqa: F401
 
 from cakeunbake.cli import main
@@ -382,14 +382,9 @@ def build_tree(
             *extra_units,
         ],
     )
-    write_symbols(
-        folder,
-        [Symbol(names[0], start, sizes[0], "func", unit), Symbol(names[1], start + sizes[0], sizes[1], "func", unit)],
-    )
-    rows = [
-        (names[0], start, sizes[0], unit, states[0], 1.0, "src/game/player.c"),
-        (names[1], start + sizes[0], sizes[1], unit, states[1], 1.0, "src/game/player.c"),
-    ]
+    spots = [(names[0], start, sizes[0], states[0]), (names[1], start + sizes[0], sizes[1], states[1])]
+    write_symbols(folder, [*(Symbol(n, at, size, "func", unit) for n, at, size, _ in spots), RNG_STATE])
+    rows = [(n, at, size, unit, state, 1.0, "src/game/player.c") for n, at, size, state in spots]
     seed_build(tree, "us.z64", b"x", rows, [])
     (root / "build" / "us" / "verify.json").write_text(json.dumps({"match": verified}))
     if dug:

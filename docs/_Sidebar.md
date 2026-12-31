@@ -2,6 +2,7 @@
 - [Getting Started](GettingStarted)
 - [Plugins](Plugins)
 - [Vertical Phases](Phases)
+- [Milestone Gates](MilestoneGates)
 - [Port Parity](PortParity)
 - [N64 Parity](N64Parity)
 - [Shim Removal](Phase4ShimRemoval)
