@@ -14,7 +14,6 @@ from cakeunbake.guard.cheats import (
     pad_access_hits,
     pad_struct_hits,
     raw_file_name,
-    stub_reason,
     taints,
     temp_hits,
     type_names,
@@ -24,6 +23,7 @@ from cakeunbake.guard.lint import RULES, lint, matches_case, param_names, return
 from cakeunbake.guard.phase import PhaseState, blockers, gate_lines, phases
 from cakeunbake.guard.ratchet import changed_lines, ratchet
 from cakeunbake.guard.source import definitions, strip, type_definitions
+from cakeunbake.guard.stubfile import stub_reason
 from cakeunbake.guard.tags import docblock
 from cakeunbake.phase1.model import Symbol, Unit, write_symbols, write_units
 from cakeunbake.pipeline import dig_dir

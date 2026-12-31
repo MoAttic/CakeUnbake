@@ -11,8 +11,7 @@ Rules, by family:
   macros, FAKEMATCH, NON_MATCHING, raw words and `.incbin` in tracked assembly, raw pointer offset casts, byte array
   indexing (`((u8 *)p)[0x10]`), raw hex address casts (`*(s32 *)0x80001234`)
   and void or byte pointer arithmetic.
-- structure: `structure.stub-file` for a C, C++ or header file with fewer than two lines of code,
-  unless it is a header that defines a function like macro.
+- structure: `structure.stub-file` for a C, C++ or header file with under two lines of code and no function macro header.
 - machine names: `style.machine-name` for Ghidra and m2c names (`uVar1`, `local_20`, `param_1`, `unaff_`,
   `extraout_`, `in_a0`, `field_0x10`, `off_10`, `FUN_`, `DAT_`) and a bare MIPS register as a local name.
 - header: a prototype declared by more than one header, a function another unit calls that no header declares,
@@ -65,7 +64,6 @@ from cakeunbake.guard.cheats import (
     pad_struct_hits,
     placeholder_field_hits,
     raw_file_name,
-    stub_reason,
     temp_hits,
     type_names,
     unread_field_hits,
@@ -73,6 +71,7 @@ from cakeunbake.guard.cheats import (
 )
 from cakeunbake.guard.fields import Readers
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
+from cakeunbake.guard.stubfile import stub_reason
 from cakeunbake.guard.tags import AUTHENTICITY_RULE, PARAM_TAG, authenticity_problems, doc_parts, docblock
 from cakeunbake.guard.units import all_sources
 from cakeunbake.guard.unread import Slots, judged_pads
