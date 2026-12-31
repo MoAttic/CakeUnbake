@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from typing import override
 
-from cakeunbake.guard.cflow.expressions import Expressions, Signature, Value, is_assembly
+from cakeunbake.guard.cflow.expressions import is_assembly
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed
 from cakeunbake.guard.cflow.types import FUNCTION, NOTHING, CType, Declared
+from cakeunbake.guard.cflow.values import Values
+from cakeunbake.guard.cflow.world import Signature, Value
 
 _END = frozenset({";"})
 _CONDITIONS = frozenset({"if", "while", "switch"})
 _JUMPS = frozenset({"break", "continue", "goto"})
 
 
-class Statements(Expressions):
+class Statements(Values):
     """Reads one function body."""
 
     def body(self, tokens: list[str], returns: int, kind: CType) -> None:
@@ -32,26 +34,26 @@ class Statements(Expressions):
         return value
 
     def _statement(self, cursor: Cursor) -> Value:
-        token = cursor.peek()
-        if token == "{":
+        word = cursor.peek()
+        if word == "{":
             around = dict(self.scope.locals)
             self.block(cursor)
             self.scope.locals = around
-        elif token in _CONDITIONS:
+        elif word in _CONDITIONS:
             cursor.take()
             self.comma(Cursor(cursor.group()))
-        elif token == "for":
+        elif word == "for":
             cursor.take()
             self._for(Cursor(cursor.group()))
-        elif token in ("else", "do", ";"):
+        elif word in ("else", "do", ";"):
             cursor.take()
-        elif token in _JUMPS:
+        elif word in _JUMPS:
             cursor.until(_END)
             cursor.expect(";")
-        elif token in ("case", "default"):
+        elif word in ("case", "default"):
             cursor.until(frozenset({":"}))
             cursor.expect(":")
-        elif is_assembly(token):
+        elif is_assembly(word):
             self._assembly(cursor)
         else:
             return self._plain(cursor)
@@ -83,8 +85,10 @@ class Statements(Expressions):
         return value
 
     def _declares(self, cursor: Cursor) -> bool:
-        token = cursor.peek()
-        return token == "typedef" or (token not in self.scope.locals and self.reader.table.starts_type(token))
+        word = cursor.peek()
+        if word in self.scope.locals:
+            return False
+        return word == "typedef" or self.reader.table.starts_type(word)
 
     def _for(self, cursor: Cursor) -> None:
         if cursor.peek() != ";":

@@ -19,8 +19,8 @@ from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, memb
 from cakeunbake.guard.hardware import hardware_defines
 from cakeunbake.guard.padnames import hides_pad
 from cakeunbake.guard.shadow import Define, Source, shadowed
-from cakeunbake.guard.source import closing_brace, definitions, in_library, line_of, strip
-from cakeunbake.guard.unread import Slots
+from cakeunbake.guard.source import Hit, closing_brace, definitions, in_library, line_of, strip
+from cakeunbake.guard.unread import PAD_RULE, Slots, judged_pads
 
 INLINE_ASM = re.compile(r"\b(?:__asm__|__asm|asm)\b\s*(?:volatile\b|__volatile__\b)?\s*(?:goto\s*)?\(")
 FAKEMATCH = re.compile(r"\bFAKEMATCH\b")
@@ -83,13 +83,6 @@ _NOT_A_TYPE = frozenset(
 )
 # The start of a statement that declares a type name, as `typedef signed char s8;` does.
 _TYPEDEF_HEAD = re.compile(r"\s*(?:__extension__\s+)?typedef\b[^()]*")
-
-
-@dataclass(frozen=True)
-class Hit:
-    rule: str
-    line: int
-    text: str
 
 
 _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<args>\([^)]*\))?(?P<body>.*)", re.S)
@@ -343,7 +336,7 @@ def pad_array_hits(text: str) -> list[Hit]:
 
 
 def _header_pad(code: str, at: int) -> Hit:
-    return Hit("structure.header-pad-struct", line_of(code, at), _line(code, at))
+    return Hit(PAD_RULE, line_of(code, at), _line(code, at))
 
 
 def header_pad_hits(text: str) -> list[Hit]:
@@ -375,7 +368,7 @@ def unread_field_hits(text: str, readers: Readers) -> list[Hit]:
     """
     code = strip(text)
     known = {h.line for h in header_pad_hits(text)}
-    hits = [Hit("structure.header-pad-struct", line_of(code, m.at), m.name) for m in readers.unread(text)]
+    hits = [Hit(PAD_RULE, line_of(code, m.at), m.name) for m in readers.unread(text)]
     return [h for h in hits if h.line not in known]
 
 
@@ -425,22 +418,6 @@ def placeholder_field_hits(text: str) -> list[Hit]:
 
 
 _INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
-
-
-def judged_pads(text: str, pads: list[Hit], slots: Slots | None) -> list[tuple[Hit, str]]:
-    """The pads of a header that still count, each with why its `@unread` is refused, or "" when it has none.
-
-    A cleared line hides no field and drops out. A refused tag counts even where no other rule finds a pad, since a
-    field that code touches is never unread.
-    """
-    judged = slots.judge(text) if slots is not None else {}
-    code = strip(text).splitlines()
-    out = [(h, judged.get(h.line, "")) for h in pads if judged.get(h.line) != ""]
-    found = {h.line for h in pads}
-    for line, refusal in judged.items():
-        if refusal and line not in found:
-            out.append((Hit("structure.header-pad-struct", line, code[line - 1].strip()), refusal))
-    return out
 
 
 def _tainted_structs(text: str, library: bool, readers: Readers | None, slots: Slots | None) -> dict[str, list[str]]:

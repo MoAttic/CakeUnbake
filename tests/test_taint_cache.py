@@ -10,6 +10,7 @@ import pytest
 from cakeunbake.guard import cheats
 from cakeunbake.guard.cheats import TaintCache, clean_taints
 from cakeunbake.guard.fields import Readers
+from cakeunbake.guard.source import Hit
 from cakeunbake.guard.unread import Slots
 from cakeunbake.phase1.report import MeasureCache
 
@@ -116,9 +117,7 @@ def test_a_source_result_is_computed_once(tmp_path: Path, monkeypatch: pytest.Mo
     calls: list[int] = []
     original = cheats.c_hits
 
-    def counting(
-        text: str, included: Sequence[cheats.Macro] = (), hardware: frozenset[str] = frozenset()
-    ) -> list[cheats.Hit]:
+    def counting(text: str, included: Sequence[cheats.Macro] = (), hardware: frozenset[str] = frozenset()) -> list[Hit]:
         calls.append(1)
         return original(text, included, hardware)
 

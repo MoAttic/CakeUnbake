@@ -37,21 +37,31 @@ A pad is a field not found yet, whatever name it takes. The rule `structure.head
 - The reader check starts when no unit is unmapped and no `INCLUDE_ASM` is left, since a reader may be assembly until then. It skips a union, a struct no code uses and a struct whose values the source writes out.
 - `@readers` MUST NOT excuse a pad name. Rename the field.
 
-### Dead slots
+### Unread ranges
 
-A slot that the original never touches holds no field to find. Declare it with `@unread` in the comment on its line or right above it. It is then no finding and demotes no function, but only while every check below holds. A refused slot stays a finding, and the finding says why.
+A range of bytes that no code reaches holds no field to find. Name it `unread` and its offset in hexadecimal capitals, and write `@unread` in the comment on its line or right above it:
 
-- The tree is all source, and every version names its hash and has its dump here. The console plugin unpacks the dump, the program must have that hash, and every code byte must be in it, not packed.
-- The struct is named and defined once. Neither it nor the field is a union or written inside another struct.
-- The field stands alone on its line, no code names it, and no named array stands right before it.
-- No code casts a pointer of the type to bytes or to a number.
-- The offset follows from the type definitions. A bitfield, an attribute, a conditional in a body or an unknown type refuses.
-- No function that can hold the struct has a load, store or address immediate at the offset, in any ROM. Those are the functions that name the type or a field, global or function declared with it, their callees that take a `void *` or byte pointer, and the callers of those that some version's `symbols.tsv` does not hold. Such a function with no code and no caller refuses.
-- No code forms an absolute or `$gp` relative address inside the slot of a declared object. The object is in `symbols.tsv` with a size that fits the type.
+```c
+/** @unread No code of any edition reaches these bytes. */
+u8 unread634[4];
+```
 
-The pointer may be passed by type as far as it likes. Addresses are checked only for a global declared with the type itself, not for one that holds it as a member. The check does not follow it further than that: a pointer held as `void *` and walked elsewhere, an offset computed in a register, a `$gp` relative access of a cartridge program, DMA and a whole struct copy or clear are not seen. Tag a slot only when none of these touches it.
+It is then no finding and demotes no function, but only while the C source of the whole tree proves it. A refused range stays a finding, and the finding says why. The proof reads no dump, so CI and a checkout with dumps give the same count and share one budget.
 
-A checkout without the dumps clears nothing, so set a budget from a checkout that has them.
+- **Name:** an unread range MUST take this one name. A bitfield that starts inside a byte adds its first bit, as in `unread8_3`. A field that code touches MUST NOT take the name or the tag, and `@unread` on such a field is a finding of its own.
+- **Line:** other ranges and fields that code names MAY share the line. One refused range refuses every range of the line.
+- **Source:** the tree has no unmapped unit and no `INCLUDE_ASM`. The struct is named and defined once, and the range is in no union and no struct written in place.
+- **Offset:** it follows from the type definitions, bitfields included. An attribute, a conditional in a body or an unknown type refuses.
+
+`guard/cflow` follows every pointer of the tree through casts, `void *` and integer variables, fields, unions, arguments, results and calls through pointers. It reads each branch of each conditional and each meaning of each macro. These refuse a range:
+
+- A pointer to the struct that is read as bytes or numbers, or that takes part in arithmetic as a number.
+- A second struct type that the same pointer is read as, when code names a field of it over the range, when it steps from element to element, or when its layout is not known.
+- An index or a step that can leave the field beside the range. A constant index inside its array is fine.
+- A pointer that goes to a function with no C source in the tree, to assembly, or to code that this cannot follow. A copy or clear of `sizeof` the whole struct is fine.
+- Any of these on a struct that holds the struct by value.
+
+A function that nothing names may be called through any pointer with as many arguments. A field at the same offset of an unrelated struct refuses nothing. The proof takes an index into an array that does not stand beside the range to stay inside that array, and it does not see DMA. The value that data gives a range is not a read.
 
 ## Assembler macros outside a body
 

@@ -113,7 +113,6 @@ files = [
     "guard/cflow/*.py", "guard/hardware.py", "guard/stubs.py", "guard/tags.py",
 ]
 uses = ["base", "binary", "model", "plugin"]
-types = ["program"]
 
 [[module]]
 name = "lint"

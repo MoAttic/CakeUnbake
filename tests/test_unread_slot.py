@@ -109,7 +109,6 @@ def test_other_ways_to_write_a_range_are_cleared(graded_tree: Tree, field: str) 
         ("u8 appearance[0x10]; /* @unread */", "call it unread8"),
         ("u8 unreadC[0x10]; /* @unread */", "call it unread8"),
         ("u32 mode : 3; u32 unread8 : 29; /* @unread */", "call it unread8_3"),
-        ("u8 unread8[4], unread10[0xC]; /* @unread */", "call it unreadC"),
         ("union {\n        " + SLOT + "\n    };", "written inside another struct"),
         ("Mystery odd;\n    u8 unread8[4]; /* @unread */", "the size of Mystery is not known"),
     ],
@@ -117,6 +116,12 @@ def test_other_ways_to_write_a_range_are_cleared(graded_tree: Tree, field: str) 
 def test_a_range_with_another_name_or_no_sure_offset_refuses(graded_tree: Tree, field: str, why: str) -> None:
     source = CLEAN_C.replace(USE, USE + "\n    player->mode = 1;") if "mode" in field else CLEAN_C
     refused(make(graded_tree, slot(field), source), why)
+
+
+def test_one_bad_range_refuses_every_range_of_its_line(graded_tree: Tree) -> None:
+    found = findings(make(graded_tree, slot("u8 unread8[4], unread10[0xC]; /* @unread */")))
+    assert len(found) == 2
+    assert all("call it unreadC" in one for one in found)
 
 
 @pytest.mark.parametrize("field", ["s32 lives; /* @unread */", "u8 unread8[4]; /* @unread */"])

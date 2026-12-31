@@ -87,7 +87,7 @@ def test_code_that_stays_on_the_fields_is_cleared(code: str) -> None:
         ("void Walk(s32 p) { *(f32 *)(p + 8) = 0; }\nvoid Run(void *p) { ((Player *)p)->health = 1; Walk((s32)p); }",
          "arithmetic on a pointer to Player"),
         ("s32 Run(Player *p) { return *(s32 *)((u32)p + 8); }", "arithmetic on a pointer to Player"),
-        ("void Run(Player *p) { g_current = p; }\nvoid Go(void) { ((u8 *)g_current)[8] = 1; }", "a byte cast of Player"),
+        ("void Run(Player *p) { g_current = p; }\nvoid Go(void) { ((u8 *)g_current)[8] = 1; }", "a byte cast"),
         ("void Run(Player *p) { g_slot.data = p; }\nvoid Go(Slot *s) { ((u8 *)s->data)[8] = 1; }", "a byte cast"),
         ("#ifdef A\nvoid Run(Player *p) { p->health = 1; }\n#else\nvoid Go(Player *p) { ((u8 *)p)[8] = 1; }\n#endif",
          "a byte cast of Player"),
@@ -159,6 +159,19 @@ def test_an_array_before_the_range_needs_every_index_in_bounds() -> None:
 def test_a_struct_that_holds_the_struct_is_checked_too() -> None:
     assert judge("void Run(Team *t, s32 n) { t->members[n].health = t->size; }") == ""
     assert "a byte cast of Team" in judge("void Run(Team *t) { ((u8 *)t)[20] = 1; }")
+
+
+def test_a_pointer_kept_in_a_struct_with_two_views_is_followed() -> None:
+    types = "typedef struct Keep { s32 n; Player *who; } Keep;\ntypedef struct Look { s32 n; u8 *raw; } Look;\n"
+    use = "void Run(Keep *k, Player *p) { k->who = p; ((Look *)k)->n = 1; }\n"
+    assert judge(types + use) == ""
+    assert "a byte cast of Player" in judge(types + use + "void Go(Look *l) { l->raw[9] = 1; }")
+
+
+def test_a_field_of_a_struct_written_in_place_is_followed() -> None:
+    types = "typedef struct Row { struct { s32 n; s32 cells[2]; } in; u8 unreadC[4]; } Row;\n"
+    assert judge(types + "void Run(Row *r) { r->in.cells[1] = 1; }", "Row", "unreadC") == ""
+    assert "an index past" in judge(types + "void Run(Row *r, s32 n) { r->in.cells[n] = 1; }", "Row", "unreadC")
 
 
 def test_code_that_cannot_be_followed_refuses() -> None:

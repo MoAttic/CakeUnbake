@@ -58,7 +58,6 @@ from cakeunbake.guard.cheats import (
     asm_hits,
     c_hits,
     header_pad_hits,
-    judged_pads,
     included_macros,
     machine_hits,
     pad_access_hits,
@@ -74,7 +73,7 @@ from cakeunbake.guard.cheats import (
 from cakeunbake.guard.fields import Readers
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
 from cakeunbake.guard.tags import AUTHENTICITY_RULE, PARAM_TAG, authenticity_problems, doc_parts, docblock
-from cakeunbake.guard.unread import Slots
+from cakeunbake.guard.unread import Slots, judged_pads
 from cakeunbake.language import for_path, header_suffixes, is_header
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.project import Project, ProjectError

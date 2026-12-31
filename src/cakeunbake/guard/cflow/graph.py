@@ -16,6 +16,8 @@ from cakeunbake.guard.cflow.types import CType
 
 Key = tuple[str, ...]
 _ADDRESS, _CONTENT = "&", "*"
+GLOBAL, FIELD, PARAMETER, RETURN = "global", "field", "parameter", "return"
+"""The kinds of named places."""
 _DEEPEST = 2
 
 
@@ -104,7 +106,7 @@ class Graph:
         key = self.keys[node]
         if key[0] == _ADDRESS:
             return self.node(*key[1:])
-        if key[: _DEEPEST + 1].count(_CONTENT) > _DEEPEST:
+        if key[:_DEEPEST] == (_CONTENT,) * _DEEPEST:
             return node
         found = self.node(_CONTENT, *key)
         kind = self.types[node]
@@ -126,10 +128,9 @@ class Graph:
         self.where.setdefault(made, at)
         return made
 
-    def member_address(self, node: int) -> tuple[str, str] | None:
-        """The struct and field whose address this node is, or None."""
-        key = self.keys[node]
-        return (key[2], key[3]) if key[:2] == (_ADDRESS, "field") else None
+    def leaves(self, node: int, why: str) -> None:
+        """Code that is not read here can use this place."""
+        self.outside.setdefault(node, why)
 
     def settle(self) -> None:
         """Let pointers that may be equal share what they point at."""

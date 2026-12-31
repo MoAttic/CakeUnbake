@@ -22,14 +22,14 @@ from cakeunbake import plugin
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.reach import Reach
 from cakeunbake.guard.fields import Readers, StructDef, field_note, members, struct_defs
-from cakeunbake.guard.layout import Field, Layouts, Unproven
+from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
 from cakeunbake.guard.padnames import Member, is_unread_name
-from cakeunbake.guard.source import line_of, strip
+from cakeunbake.guard.source import Hit, line_of, strip
 from cakeunbake.plugin import PluginError
 from cakeunbake.project import Project
 
 UNREAD_TAG = re.compile(r"@unread\b")
-_BYTE_BITS = 8
+PAD_RULE = "structure.header-pad-struct"
 _ASSEMBLY = frozenset({".s", ".asm", ".vsm", ".inc"})
 
 
@@ -41,7 +41,7 @@ class _Tree:
         if read is None:
             raise Unproven("code is still assembly, so a reader of the slot may still be missing")
         try:
-            long_bytes = plugin.load(project.console).abi.long_bits // _BYTE_BITS
+            long_bytes = plugin.load(project.console).abi.long_bits // BYTE_BITS
         except PluginError as error:
             raise Unproven(str(error)) from error
         files = [(path.relative_to(project.root).as_posix(), code) for path, code in read]
@@ -49,13 +49,16 @@ class _Tree:
         self.layouts = Layouts([code for _, code in source], long_bytes)
         program = Program(source, [one for one in files if one not in source])
         self.reach = Reach(program, self.layouts, readers.reads)
-        types = program.world.types
+        self._types = program.world.types
         self.defined: dict[str, int] = {}
         for _, code in source:
             for one in struct_defs(code):
-                for name in {types.named(n).base for n in one.names}:
+                for name in {self.core(n) for n in one.names}:
                     self.defined[name] = self.defined.get(name, 0) + 1
-        self.core = lambda name: types.named(name).base
+
+    def core(self, name: str) -> str:
+        """The one name of a struct, whichever of its names this is."""
+        return self._types.named(name).base
 
 
 class Slots:
@@ -128,3 +131,19 @@ def _owner(code: str, member: Member) -> str:
     if member.union or not around[0].names:
         raise Unproven("its struct is a union or has no name")
     return around[0].names[0]
+
+
+def judged_pads(text: str, pads: list[Hit], slots: Slots | None) -> list[tuple[Hit, str]]:
+    """The pads of a header that still count, each with why its `@unread` is refused, or "" when it has none.
+
+    A cleared line hides no field and drops out. A refused tag counts even where no other rule finds a pad, since a
+    field that code touches is never unread.
+    """
+    judged = {} if slots is None else slots.judge(text)
+    code = strip(text).splitlines()
+    out = [(h, judged.get(h.line, "")) for h in pads if judged.get(h.line) != ""]
+    found = {h.line for h in pads}
+    for line, refusal in judged.items():
+        if refusal and line not in found:
+            out.append((Hit(PAD_RULE, line, code[line - 1].strip()), refusal))
+    return out

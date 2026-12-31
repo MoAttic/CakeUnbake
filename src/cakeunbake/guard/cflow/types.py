@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
@@ -31,7 +32,9 @@ _QUALIFIERS = frozenset(
 _ATTRIBUTES = frozenset({"__attribute__", "__attribute", "__declspec", "_Alignas", "__asm__", "asm", "__asm"})
 _TYPEOF = frozenset({"typeof", "__typeof__", "__typeof"})
 _BODIES = frozenset({"struct", "union", "enum"})
-_MAX_ALIASES = 32
+_OPENS = _QUALIFIERS | _BODIES | _TYPEOF
+_JOINED = frozenset({INT, BYTE, FLOAT})
+_SIZE = re.compile(r"0[xX][0-9a-fA-F]+|[1-9]\d*|0")
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +131,7 @@ class TypeTable:
 
     def starts_type(self, token: str) -> bool:
         """True for a token that opens a type."""
-        return token in _QUALIFIERS or token in _BODIES or token in _TYPEOF or self.is_type(token)
+        return token in _OPENS or self.is_type(token)
 
     def named(self, name: str) -> CType:
         """The type a name stands for, with every typedef followed. Meanings that disagree give an unknown type."""
@@ -164,30 +167,48 @@ class TypeReader:
 
     def specifier(self, cursor: Cursor, owner: str = "") -> CType:
         """The type before the first declarator. A body met here is kept under its tag, or a name made from `owner`."""
-        words: list[str] = []
-        found: CType | None = None
-        while token := cursor.peek():
-            if token in _QUALIFIERS:
-                cursor.take()
-            elif token in _ATTRIBUTES:
-                self._skip_attribute(cursor)
-            elif found is None and token in _BODIES:
-                found = self._body(cursor, owner)
-            elif found is None and token in _TYPEOF:
-                cursor.take()
-                found = self._typeof(cursor.group())
-            elif found is None and token in _BUILTIN and (not words or _BUILTIN[token] in (INT, BYTE, FLOAT)):
-                words.append(cursor.take())
-            elif found is None and not words and self.table.is_type(token):
-                found = self.table.named(cursor.take())
-            else:
-                break
-        if found is not None:
-            return found
-        if not words:
+        self._skip_all(cursor)
+        found = self._builtin(cursor) or self._named(cursor, owner)
+        if found is None:
             raise Unfollowed(f"no type stands before {cursor.peek() or 'the end'}")
-        kinds = [_BUILTIN[w] for w in words]
-        return CType(next((k for k in kinds if k != INT), INT))
+        self._skip_all(cursor)
+        return found
+
+    def _builtin(self, cursor: Cursor) -> CType | None:
+        """A type written as one or more words of C, such as `unsigned long`."""
+        kinds: list[str] = []
+        while kind := _BUILTIN.get(cursor.peek()):
+            if kinds and kind not in _JOINED:
+                break
+            kinds.append(kind)
+            cursor.take()
+            self._skip_all(cursor)
+        return CType(next((k for k in kinds if k != INT), INT)) if kinds else None
+
+    def _skip_all(self, cursor: Cursor) -> None:
+        while self._skips(cursor):
+            pass
+
+    def _skips(self, cursor: Cursor) -> bool:
+        """Move past one qualifier or attribute."""
+        word = cursor.peek()
+        if word in _ATTRIBUTES:
+            self._skip_attribute(cursor)
+        elif word in _QUALIFIERS:
+            cursor.take()
+        else:
+            return False
+        return True
+
+    def _named(self, cursor: Cursor, owner: str) -> CType | None:
+        """A type that is no plain number: a struct, an expression's or one with a name of its own."""
+        word = cursor.peek()
+        if word in _BODIES:
+            return self._body(cursor, owner)
+        if word in _TYPEOF:
+            cursor.take()
+            return self._typeof(cursor.group())
+        return self.table.named(cursor.take()) if self.table.is_type(word) else None
 
     @staticmethod
     def _skip_attribute(cursor: Cursor) -> None:
@@ -250,14 +271,12 @@ class TypeReader:
 
     def declarator(self, cursor: Cursor, base: CType) -> Declared:
         """One declared name, or none for an abstract type, with the type its stars and brackets give it."""
-        while cursor.peek() == POINTER or cursor.peek() in _QUALIFIERS or cursor.peek() in _ATTRIBUTES:
-            if cursor.peek() in _ATTRIBUTES:
-                self._skip_attribute(cursor)
-            elif cursor.take() == POINTER:
+        while self._skips(cursor) or cursor.peek() == POINTER:
+            if cursor.accept(POINTER):
                 base = base.pointer()
         inner: list[str] | None = None
         name = ""
-        if cursor.peek() == "(" and (cursor.peek(1) in (POINTER, "(") or self._is_name(cursor.peek(1))):
+        if cursor.peek() == "(" and self._is_inner(cursor.peek(1)):
             inner = cursor.group()
         elif cursor.peek().isidentifier():
             name = cursor.take()
@@ -271,15 +290,18 @@ class TypeReader:
         found = self.declarator(Cursor(inner), kind)
         return Declared(found.name, found.type, found.params or params)
 
-    def _is_name(self, token: str) -> bool:
-        return token.isidentifier() and not self.table.starts_type(token)
+    def _is_inner(self, word: str) -> bool:
+        """True for what follows the bracket around a declarator, and not the one around parameters."""
+        if word in (POINTER, "("):
+            return True
+        return word.isidentifier() and not self.table.starts_type(word)
 
     def _suffix(self, cursor: Cursor, base: CType) -> tuple[CType, tuple[str, ...]]:
         """What the brackets and parentheses after a name make of its type."""
         sizes: list[int | str] = []
         while cursor.peek() == "[":
-            text = "".join(cursor.group())
-            sizes.append(int(text, 0) if text.isdecimal() or text.startswith(("0x", "0X")) and _is_hex(text) else -1)
+            size = _SIZE.fullmatch("".join(cursor.group()))
+            sizes.append(int(size.group(0), 0) if size else -1)
         if sizes:
             return replace(base, steps=(*sizes, *base.steps)), ()
         if cursor.peek() != "(":
@@ -312,7 +334,3 @@ class TypeReader:
         if cursor.peek():
             raise Unfollowed(f"{cursor.peek()} stands in a type")
         return kind
-
-
-def _is_hex(text: str) -> bool:
-    return all(ch in "0123456789abcdefABCDEF" for ch in text[2:]) and len(text) > len("0x")

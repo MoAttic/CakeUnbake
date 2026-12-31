@@ -6,10 +6,11 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 
-from cakeunbake.guard.cflow.expressions import Scope, Signature, World
+from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN
 from cakeunbake.guard.cflow.statements import Statements
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed, tokenize, variants
-from cakeunbake.guard.cflow.types import NOTHING, CType, TypeReader, TypeTable
+from cakeunbake.guard.cflow.types import FUNCTION, NOTHING, UNKNOWN, VOID, CType, TypeReader, TypeTable
+from cakeunbake.guard.cflow.world import Scope, Signature, World
 from cakeunbake.guard.fields import DIRECTIVE
 from cakeunbake.guard.shadow import Define, expand
 from cakeunbake.guard.source import Definition, definitions, line_of
@@ -19,6 +20,7 @@ _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<params>\([^)]*\
 _WORD = re.compile(r"[A-Za-z_]\w*")
 _LINKAGE = re.compile(r'\bextern\s*"[^"]*"\s*\{?')
 _END = frozenset({";"})
+_TYPEDEF = "typedef"
 _NO_NAMES: Mapping[str, tuple[int, CType]] = {}
 
 
@@ -145,7 +147,7 @@ class Program:
     def _read_type(self, tokens: list[str]) -> bool:
         reader = TypeReader(self.world.types)
         cursor = Cursor(tokens)
-        alias = cursor.accept("typedef")
+        alias = cursor.accept(_TYPEDEF)
         named = [t for t in tokens if t.isidentifier()]
         try:
             base = reader.specifier(cursor, named[-1] if alias and named else "")
@@ -167,7 +169,7 @@ class Program:
                 cursor = Cursor(tokenize(text))
                 kind = reader.declarator(cursor, reader.specifier(cursor)).type
             except Unfollowed:
-                kind = CType("function", (), CType("?"))
+                kind = CType(FUNCTION, (), CType(UNKNOWN))
             signature = Signature(key, kind)
             self.world.bodies.add(key)
             self.world.signatures[key] = signature
@@ -177,7 +179,7 @@ class Program:
         """Keep the type of each global and prototype."""
         reader = TypeReader(self.world.types)
         for tokens, at in file.statements:
-            if tokens[0] in ("typedef", "asm", "__asm__"):
+            if tokens[0] in (_TYPEDEF, "asm", "__asm__"):
                 continue
             private = "static" in tokens and not file.header
             try:
@@ -190,10 +192,10 @@ class Program:
         base = reader.specifier(cursor)
         while cursor.peek():
             one = reader.declarator(cursor, base)
-            if one.type.base == "function" and not one.type.steps:
+            if one.type.base == FUNCTION and not one.type.steps:
                 self.world.functions.setdefault(one.name, Signature(one.name, one.type))
             elif private:
-                node = self.graph.typed(self.graph.node("global", one.name, file.path), one.type)
+                node = self.graph.typed(self.graph.node(GLOBAL, one.name, file.path), one.type)
                 file.variables[one.name] = (node, one.type)
             else:
                 self.world.variables.setdefault(one.name, one.type)
@@ -206,7 +208,7 @@ class Program:
 
     def _read_file(self, file: _File) -> None:
         for tokens, at in file.statements:
-            if "=" in tokens and tokens[0] != "typedef":
+            if "=" in tokens and tokens[0] != _TYPEDEF:
                 self._read_values(file, tokens, at)
         for one in file.bodies:
             self._read_body(file, one)
@@ -226,7 +228,7 @@ class Program:
                 one = reader.reader.declarator(cursor, base)
                 if cursor.accept("="):
                     known = file.variables.get(one.name)
-                    node = known[0] if known else self.graph.typed(self.graph.node("global", one.name), one.type)
+                    node = known[0] if known else self.graph.typed(self.graph.node(GLOBAL, one.name), one.type)
                     reader.initialize(cursor, one.type, node)
                 if cursor.peek():
                     cursor.expect(",")
@@ -253,17 +255,17 @@ class Program:
         result = declared.type.result or NOTHING
         for place, name in enumerate(declared.params):
             kind = declared.type.params[place]
-            node = self.graph.typed(self.graph.node("parameter", signature.key, str(place)), kind)
+            node = self.graph.typed(self.graph.node(PARAMETER, signature.key, str(place)), kind)
             reader.scope.locals[name] = (node, kind)
-        returns = self.graph.typed(self.graph.node("return", signature.key), result)
+        returns = self.graph.typed(self.graph.node(RETURN, signature.key), result)
         reader.body(cursor.group(), returns, result)
         if cursor.peek():
             raise Unfollowed(f"{cursor.peek()} stands after the body")
 
     def _outside(self, signature: Signature, why: str) -> None:
         for place in range(len(signature.type.params)):
-            self.graph.outside.setdefault(self.graph.node("parameter", signature.key, str(place)), why)
-        self.graph.outside.setdefault(self.graph.node("return", signature.key), why)
+            self.graph.leaves(self.graph.node(PARAMETER, signature.key, str(place)), why)
+        self.graph.leaves(self.graph.node(RETURN, signature.key), why)
 
     def _read_assembly(self, files: list[tuple[str, str]]) -> None:
         """A name in an assembly source is used there in a way this cannot read."""
@@ -285,7 +287,7 @@ class Program:
         for record in records.values():
             if not record.union:
                 continue
-            nodes = [n for owner, name in self._leaves(record.fields) if (n := self.graph.find("field", owner, name))]
+            nodes = [n for owner, name in self._leaves(record.fields) if (n := self.graph.find(FIELD, owner, name))]
             for other in nodes[1:]:
                 self.graph.same(nodes[0], other)
 
@@ -300,24 +302,22 @@ class Program:
 
     def _mark_outside(self) -> None:
         """Mark each place that code can use which this could not read."""
-        graph = self.graph
-        words: dict[str, str] = {}
-        for names, at in self.lost:
-            for name in names:
-                words.setdefault(name, at)
-        for node, key in enumerate(list(graph.keys)):
-            if key[0] == "parameter":
-                signature = self.world.signature(key[1])
-                known = len(signature.type.params) if signature else None
-                if key[1] not in self.world.bodies:
-                    graph.outside.setdefault(node, f"{key[1]} has no C source here")
-                elif known is not None and int(key[2]) >= known:
-                    graph.outside.setdefault(node, f"{key[1]} takes more than it declares")
-            elif key[0] in ("global", "field"):
-                name = key[1] if key[0] == "global" else key[2]
+        words = {name: at for names, at in reversed(self.lost) for name in names}
+        for node, key in enumerate(list(self.graph.keys)):
+            if key[0] == PARAMETER:
+                self._mark_parameter(node, key[1], int(key[2]))
+            elif key[0] in (GLOBAL, FIELD):
+                name = key[1] if key[0] == GLOBAL else key[2]
                 if name in words:
-                    graph.outside.setdefault(node, words[name])
-                    graph.outside.setdefault(graph.address(node), words[name])
+                    self.graph.leaves(node, words[name])
+                    self.graph.leaves(self.graph.address(node), words[name])
+
+    def _mark_parameter(self, node: int, key: str, place: int) -> None:
+        signature = self.world.signature(key)
+        if key not in self.world.bodies:
+            self.graph.leaves(node, f"{key} has no C source here")
+        elif signature is not None and place >= len(signature.type.params):
+            self.graph.leaves(node, f"{key} takes more than it declares")
 
     def _link_calls(self) -> None:
         """Join each call through a pointer to the functions the pointer may hold."""
@@ -341,27 +341,30 @@ class Program:
     def _link(self, number: int, key: str) -> None:
         call = self.world.indirect[number]
         for place, value in enumerate(call.arguments):
-            target = self.graph.node("parameter", key, str(place))
+            target = self.graph.node(PARAMETER, key, str(place))
             for node in value.nodes:
                 self.graph.flow(node, target)
-        self.graph.flow(self.graph.node("return", key), call.result)
+        self.graph.flow(self.graph.node(RETURN, key), call.result)
 
     def _link_loose(self, number: int, loose: list[str]) -> None:
         """A function that nothing in the tree calls may be what any pointer of its kind holds."""
         call = self.world.indirect[number]
         for place, value in enumerate(call.arguments):
-            if not value.nodes:
-                continue
-            shared = self.graph.node("indirect", str(len(call.arguments)), str(place))
-            if self.graph.types[shared] is None:
-                self.graph.typed(shared, CType("void", ("*",)))
-                for key in loose:
-                    target = self.graph.find("parameter", key, str(place))
-                    kind = self.graph.types[target] if target is not None else None
-                    if target is not None and kind is not None and self._arity(key) == len(call.arguments):
-                        self.graph.flow(shared, target)
-            for node in value.nodes:
-                self.graph.flow(node, shared)
+            if value.nodes:
+                shared = self._any_callee(len(call.arguments), place, loose)
+                for node in value.nodes:
+                    self.graph.flow(node, shared)
+
+    def _any_callee(self, arity: int, place: int, loose: list[str]) -> int:
+        """The place of one argument of every call through a pointer with this many arguments."""
+        shared = self.graph.node("indirect", str(arity), str(place))
+        if self.graph.types[shared] is None:
+            self.graph.typed(shared, CType(VOID, ("*",)))
+            for key in loose:
+                target = self.graph.find(PARAMETER, key, str(place))
+                if target is not None and self._arity(key) == arity:
+                    self.graph.flow(shared, target)
+        return shared
 
     def _arity(self, key: str) -> int:
         signature = self.world.signature(key)
@@ -369,4 +372,4 @@ class Program:
 
 
 def _names_type(tokens: list[str]) -> bool:
-    return tokens[0] == "typedef" or any(t in ("struct", "union", "enum") for t in tokens)
+    return tokens[0] == _TYPEDEF or any(t in ("struct", "union", "enum") for t in tokens)

@@ -47,6 +47,15 @@ _DEFINITION = re.compile(
 )
 
 
+@dataclass(frozen=True)
+class Hit:
+    """One place in a file that a rule names."""
+
+    rule: str
+    line: int
+    text: str
+
+
 def language(path: str) -> str:
     """The title of the language plugin that owns this path, or an empty string."""
     return title_of(path)
