@@ -51,7 +51,7 @@ A project that [tracks its whole disc](Plugins#whole-disc) counts the disc as it
 
 ## The linking row
 
-The `linking` row shows the container bytes and their share of the image. Every one of its bytes is accounted for, so the row has no matched share. The `container` block of `progress.json` splits its `total`.
+The `linking` row shows the container bytes out of the container bytes. Every one of its bytes is accounted for, so its bar is always full at 100.00%, also at `0 of 0`, and the row has no matched share. The `container` block of `progress.json` splits its `total`.
 
 - `image`: the bytes outside every code and data region, which are the headers, the tables and the fill between regions.
 - `alignment`: fill of only `0x00` or only `0xFF` inside a code or data region, counted as `code` and `data`.

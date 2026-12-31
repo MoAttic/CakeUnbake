@@ -285,11 +285,11 @@ def test_a_ps2_report_splits_padding_from_the_elf_format(ps2_tree: Tree) -> None
     assert odd["code"]["total"] == before["code"]["total"]
 
 
-def test_the_linking_row_is_the_share_of_the_image_and_weighs_nothing() -> None:
+def test_the_linking_row_is_whole_and_weighs_nothing() -> None:
     cart = {"rom_size": 1000, "container": container_bucket(100, ImagePadding(Padding([(0, 40)], [(40, 60)])))}
-    assert linking_row(cart) == "linking   [███░░░░░░░░░░░░░░░░░]  16.00%  160 of 1,000"
+    assert linking_row(cart) == "linking   [████████████████████]  100.00%  160 of 160"
     empty = {"rom_size": 1000, "container": container_bucket(0, ImagePadding())}
-    assert linking_row(empty) == "linking   [░░░░░░░░░░░░░░░░░░░░]   0.00%  0 of 1,000"
+    assert linking_row(empty) == "linking   [████████████████████]  100.00%  0 of 0"
     part = {"exact": 1, "fuzzy": 0, "total": 2}
     blobs = {"decoded": 0, "estimate": 0, "total": 0}
     scores = [version_score({**c, "code": part, "data": part, "blobs": blobs}) for c in (cart, empty)]

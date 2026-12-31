@@ -27,23 +27,23 @@ A matching decompilation of *Sample Quest* for the Nintendo 64.
 
 | de (NUS-NSQD-0, Germany). Censored German release. SHA256 `9dc401252bacb2ad7412ef003f97f28cb225d76b3cc76f430fbc27fa05067ca8` |
 |---|
-| <pre><code>code      [████████████████████]  100.00%  1,109,496 of 1,109,496</code><br><code>data      [████████████████████]  100.00%  254,445 of 254,445</code><br><code>functions [████████████████████]  100.00%  4,250 of 4,250</code><br><code>blobs     [████████████████████]  100.00%  6,987,676 of 6,987,676</code><br><code>linking   [░░░░░░░░░░░░░░░░░░░░]   0.43%  36,288 of 8,387,905</code></pre> |
+| <pre><code>code      [████████████████████]  100.00%  1,109,496 of 1,109,496</code><br><code>data      [████████████████████]  100.00%  254,445 of 254,445</code><br><code>functions [████████████████████]  100.00%  4,250 of 4,250</code><br><code>blobs     [████████████████████]  100.00%  6,987,676 of 6,987,676</code><br><code>linking   [████████████████████]  100.00%  36,288 of 36,288</code></pre> |
 
 | eu (NUS-NSQP-0, Europe). PAL release. SHA256 `d763cbbe485a5f9e1b7be97d5ac16735087e23d0bb62c05dc844e01b7e1156d1` |
 |---|
-| <pre><code>code      [████████████████████]  100.00%  1,114,888 of 1,114,888</code><br><code>data      [████████████████████]  100.00%  346,734 of 346,734</code><br><code>functions [████████████████████]  100.00%  4,254 of 4,254</code><br><code>blobs     [████████████████████]  100.00%  6,906,232 of 6,906,232</code><br><code>linking   [░░░░░░░░░░░░░░░░░░░░]   0.24%  20,192 of 8,388,046</code></pre> |
+| <pre><code>code      [████████████████████]  100.00%  1,114,888 of 1,114,888</code><br><code>data      [████████████████████]  100.00%  346,734 of 346,734</code><br><code>functions [████████████████████]  100.00%  4,254 of 4,254</code><br><code>blobs     [████████████████████]  100.00%  6,906,232 of 6,906,232</code><br><code>linking   [████████████████████]  100.00%  20,192 of 20,192</code></pre> |
 
 | eu-x (NUS-NSQX-0, Europe). PAL multi-language release. SHA256 `511f6c876586bf401faf01a270c67f26fcb7db55ed3f35759c71ab15a29de750` |
 |---|
-| <pre><code>code      [████████████████████]  100.00%  1,115,600 of 1,115,600</code><br><code>data      [████████████████████]  100.00%  251,419 of 251,419</code><br><code>functions [████████████████████]  100.00%  4,256 of 4,256</code><br><code>blobs     [████████████████████]  100.00%  7,000,796 of 7,000,796</code><br><code>linking   [░░░░░░░░░░░░░░░░░░░░]   0.24%  20,192 of 8,388,007</code></pre> |
+| <pre><code>code      [████████████████████]  100.00%  1,115,600 of 1,115,600</code><br><code>data      [████████████████████]  100.00%  251,419 of 251,419</code><br><code>functions [████████████████████]  100.00%  4,256 of 4,256</code><br><code>blobs     [████████████████████]  100.00%  7,000,796 of 7,000,796</code><br><code>linking   [████████████████████]  100.00%  20,192 of 20,192</code></pre> |
 
 | us (NUS-NSQE-0, North America). First NTSC release (black cartridge). SHA256 `0433043aaba2649bdd1fe717c4020550ac663c0362527aa082490f5977a3e46b` |
 |---|
-| <pre><code>code      [████████████████████]  100.00%  1,178,308 of 1,178,308</code><br><code>data      [████████████████████]  100.00%  190,027 of 190,027</code><br><code>functions [████████████████████]  100.00%  4,337 of 4,337</code><br><code>blobs     [████████████████████]  100.00%  6,999,512 of 6,999,512</code><br><code>linking   [░░░░░░░░░░░░░░░░░░░░]   0.24%  20,192 of 8,388,039</code></pre> |
+| <pre><code>code      [████████████████████]  100.00%  1,178,308 of 1,178,308</code><br><code>data      [████████████████████]  100.00%  190,027 of 190,027</code><br><code>functions [████████████████████]  100.00%  4,337 of 4,337</code><br><code>blobs     [████████████████████]  100.00%  6,999,512 of 6,999,512</code><br><code>linking   [████████████████████]  100.00%  20,192 of 20,192</code></pre> |
 
 | us-rev1 (NUS-NSQE-1, North America). Revised NTSC release (grey cartridge). SHA256 `5dfbae59e4a3860b740ccbb28f33aad624315e30bfca6d60abd62d12a89e0089` |
 |---|
-| <pre><code>code      [████████████████████]  100.00%  1,133,540 of 1,133,540</code><br><code>data      [████████████████████]  100.00%  234,917 of 234,917</code><br><code>functions [████████████████████]  100.00%  4,355 of 4,355</code><br><code>blobs     [████████████████████]  100.00%  6,998,140 of 6,998,140</code><br><code>linking   [░░░░░░░░░░░░░░░░░░░░]   0.24%  20,192 of 8,386,789</code></pre> |
+| <pre><code>code      [████████████████████]  100.00%  1,133,540 of 1,133,540</code><br><code>data      [████████████████████]  100.00%  234,917 of 234,917</code><br><code>functions [████████████████████]  100.00%  4,355 of 4,355</code><br><code>blobs     [████████████████████]  100.00%  6,998,140 of 6,998,140</code><br><code>linking   [████████████████████]  100.00%  20,192 of 20,192</code></pre> |
 <!-- /progress -->
 
 ## License

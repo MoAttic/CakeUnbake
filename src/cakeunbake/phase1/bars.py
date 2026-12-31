@@ -34,9 +34,9 @@ def row(label: str, width: int, exact: int, reach: int, total: int) -> str:
 
 
 def linking_row(cart: dict[str, Any]) -> str:
-    """The row of the container bytes: all are accounted, so its bar is their share of the image. It has no weight."""
+    """The row of the container bytes: all are accounted, so its bar is whole, also of no bytes. It has no weight."""
     held = int(cart["container"]["total"])
-    return row("linking", LABEL, held, held, int(cart["rom_size"]))
+    return f"{'linking'.ljust(LABEL)} [{bar(1, 1, 1)}]  100.00%  {held:,} of {held:,}"
 
 
 def score_row(label: str, width: int, score: Score) -> str:

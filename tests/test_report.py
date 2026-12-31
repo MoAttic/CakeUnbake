@@ -171,7 +171,7 @@ def test_readme_block_canonical_zero_pipe_table_layout(tmp_path: Path) -> None:
     assert "</code><br><code>functions [" in lines[7]
     assert "</code><br><code>blobs     [" in lines[7]
     assert "</code><br><code>linking   [" in lines[7]
-    assert lines[7].endswith("  0.00%  0 of 2,606,981</code></pre> |")
+    assert lines[7].endswith("  100.00%  0 of 0</code></pre> |")
 
     assert lines[8] == ""
     assert lines[9] == f"| eu (SLES-50078, Europe). PAL release, v1.00. SHA256 `{'2' * 64}` |"
