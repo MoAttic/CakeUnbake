@@ -97,10 +97,7 @@ def test_bytes_that_are_not_one_value_are_no_fill() -> None:
     assert total(rows, "blobs", "other") == len(b"unknown bytes") + SIZE
 
 
-@pytest.mark.parametrize(
-    ("change", "reason"),
-    [(-1, "missing"), (1, "overlap")],
-)
+@pytest.mark.parametrize(("change", "reason"), [(-1, "missing"), (1, "overlap")])
 def test_a_missing_or_doubled_byte_stops_the_run(change: int, reason: str) -> None:
     raw = raw_disc()
     rows = discpart.partition(raw, inputs(raw))
@@ -150,7 +147,7 @@ def test_a_false_filler_claim_stops_the_run(
         discpart.partition(raw, given)
 
 
-def entry(exact: bool, **change: Any) -> dict[str, Any]:
+def entry(exact: bool, **change: object) -> dict[str, Any]:
     made: dict[str, Any] = {
         "path": "MUSIC.PAK",
         "start": 12,

@@ -11,8 +11,8 @@ import pytest
 from conftest import Tree, seed_n64_build, seed_n64_map
 from conftest import run as run_n64
 
-from cakeunbake.phase1.load import load_program
 from cakeunbake.phase1.decoded import read_decoded
+from cakeunbake.phase1.load import load_program
 from cakeunbake.phase1.report import Measured, measure, readme_block, svg, write_reports
 from cakeunbake.phase1.weighted import Decoded
 from cakeunbake.project import ProjectError, load

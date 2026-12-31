@@ -18,7 +18,6 @@ from typing import Any
 from cakeunbake.phase1.weighted import Score, floor_percent, overall
 from cakeunbake.project import ProjectError
 
-
 WHOLE = 100.0
 
 

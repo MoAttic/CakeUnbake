@@ -18,8 +18,18 @@ from pathlib import Path
 from cakeunbake import tsv
 from cakeunbake.binary.chd import Chd
 from cakeunbake.binary.iso9660 import Iso9660
-from cakeunbake.binary.sector import DATA_AT, FORM2_BIT, MODE2, MODE_AT, SECTOR, SUBMODE, SYNC, USER, XA_DATA_AT
-from cakeunbake.binary.sector import write_image
+from cakeunbake.binary.sector import (
+    DATA_AT,
+    FORM2_BIT,
+    MODE2,
+    MODE_AT,
+    SECTOR,
+    SUBMODE,
+    SYNC,
+    USER,
+    XA_DATA_AT,
+    write_image,
+)
 from cakeunbake.project import ProjectError
 
 FRAMING_PER_SECTOR = SECTOR - USER
@@ -41,6 +51,8 @@ class DiscError(ProjectError):
 
 @dataclass(frozen=True)
 class Row:
+    """One line of `disc.tsv`."""
+
     bucket: str
     kind: str
     path: str = ""
@@ -58,6 +70,7 @@ NUMBERS = frozenset({"start", "size", "decoded", "estimate"})
 
 
 def digest(data: bytes) -> str:
+    """The hash of record of a disc and its programs."""
     return hashlib.sha256(data).hexdigest()
 
 
@@ -87,7 +100,9 @@ def volume_of(raw: bytes) -> bytes:
     out = bytearray()
     for at in range(0, len(raw), SECTOR):
         is_mode2 = raw[at + MODE_AT] == MODE2
-        if view[at : at + len(SYNC)] != SYNC or (is_mode2 and raw[at + DATA_AT + SUBMODE] & FORM2_BIT):
+        is_form2 = is_mode2 and bool(raw[at + DATA_AT + SUBMODE] & FORM2_BIT)
+        is_unsynced = view[at : at + len(SYNC)] != SYNC
+        if is_unsynced or is_form2:
             raise DiscError(f"sector {at // SECTOR} is no sector of 2048 data bytes")
         data_at = at + (XA_DATA_AT if is_mode2 else DATA_AT)
         out += view[data_at : data_at + USER]
@@ -124,7 +139,7 @@ def _check_row(row: Row) -> None:
     credit = row.decoded + row.estimate
     if row.size <= 0 or min(row.decoded, row.estimate) < 0 or credit > (row.size if row.bucket == BLOBS else 0):
         raise DiscError(f"{where} claims a size or a credit it cannot hold")
-    if row.bucket in (CODE, DATA) and not (row.program and row.processor and row.sha256):
+    if row.bucket in (CODE, DATA) and not all((row.program, row.processor, row.sha256)):
         raise DiscError(f"{where} names no program, processor and hash")
 
 
@@ -143,8 +158,8 @@ def check(rows: Sequence[Row], disc_hash: str) -> None:
         raise DiscError(f"the rows hold {at} of {rows[1].size} volume bytes: bytes are missing or past the end")
 
 
-# @PersistentWrite: disc.tsv is a tracked file of the tree
 def write(path: Path, rows: Sequence[Row]) -> None:
+    """Write the tracked `disc.tsv` of a version."""
     tsv.write(path, COLUMNS, [astuple(row) for row in rows])
 
 
