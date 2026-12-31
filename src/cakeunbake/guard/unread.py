@@ -9,7 +9,8 @@ refusal with its reason:
 - no code names the field, and its name tells its true offset (`guard/layout.py`),
 - no pointer to the struct, or to a struct that holds it, is read as bytes, as a number or as another struct with a
   field there, and none leaves the C code of the tree (`guard/cflow`),
-- no index or pointer step leaves the field beside it.
+- no index or pointer step leaves the field beside it,
+- code names every global object of the struct, and no number or second name points inside one (`guard/objects.py`).
 
 The proof reads no dump, so it gives the same answer in every checkout.
 """
@@ -25,6 +26,7 @@ from cakeunbake.guard.cflow.reach import Reach
 from cakeunbake.guard.cflow.sources import WAY
 from cakeunbake.guard.fields import Readers, StructDef, field_note, members, struct_defs
 from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
+from cakeunbake.guard.objects import Objects
 from cakeunbake.guard.padnames import Member, is_unread_name
 from cakeunbake.guard.source import Hit, line_of, strip
 from cakeunbake.language import for_path
@@ -43,17 +45,14 @@ class _Tree:
         read = readers.tree()
         if read is None:
             raise Unproven("code is still assembly, so a reader of the slot may still be missing")
-        try:
-            long_bytes = plugin.load(project.console).abi.long_bits // BYTE_BITS
-        except PluginError as error:
-            raise Unproven(str(error)) from error
         files = [(path.relative_to(project.root).as_posix(), text, code) for path, text, code in read]
         source = [one for one in files if _is_c(one[0])]
         include = [one.relative_to(project.root).as_posix() for one in project.include]
         assembly = [(path, text) for path, text, _ in files if not _is_c(path)]
         program = Program(source, assembly, include)
-        self.layouts = Layouts([one.code for one in program.sources.files], long_bytes)
-        self.reach = Reach(program, self.layouts, readers.reads)
+        self.layouts = Layouts([one.code for one in program.sources.files], _long_bytes(project))
+        objects = Objects(project, [code for _, _, code in files])
+        self.reach = Reach(program, self.layouts, readers.reads, objects.stranger)
         self.defined = Counter(name for _, _, code in source for one in struct_defs(code) for name in set(one.names))
 
 
@@ -115,6 +114,14 @@ class Slots:
         if member.name != name:
             raise Unproven(f"an unread range is named by its offset, so call it {name}")
         tree.reach.refuse(owner, slot)
+
+
+def _long_bytes(project: Project) -> int:
+    """The bytes that the compiler of the console gives a `long`."""
+    try:
+        return plugin.load(project.console).abi.long_bits // BYTE_BITS
+    except PluginError as error:
+        raise Unproven(str(error)) from error
 
 
 def _is_c(path: str) -> bool:

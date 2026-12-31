@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from cakeunbake.guard.cflow.graph import GLOBAL, Graph
-from cakeunbake.guard.cflow.types import CType, TypeTable
+from cakeunbake.guard.cflow.types import FUNCTION, POINTER, CType, Declared, TypeTable
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +51,10 @@ class World:
     """Each function with a body by the name its nodes carry, which holds the file of a `static` one."""
     variables: dict[str, list[CType]] = field(default_factory=dict)
     """The types that files give each shared global. Two of them are two views of the same bytes."""
+    objects: dict[str, set[str]] = field(default_factory=dict)
+    """The names of the global objects of each struct type, arrays of it too."""
+    named: set[str] = field(default_factory=set)
+    """The globals that some code names, beyond declaring them."""
     bodies: set[str] = field(default_factory=set)
     direct: set[str] = field(default_factory=set)
     taken: set[str] = field(default_factory=set)
@@ -59,6 +63,11 @@ class World:
     def signature(self, key: str) -> Signature | None:
         """The function whose nodes carry this name."""
         return self.signatures.get(key) or self.functions.get(key)
+
+    def declare(self, one: Declared) -> None:
+        """Keep the name of an object that holds a struct, and not a pointer to one."""
+        if one.type.base != FUNCTION and POINTER not in one.type.steps:
+            self.objects.setdefault(one.type.base, set()).add(one.name)
 
     def shared(self, name: str, kind: CType) -> int:
         """The node of a global that files share, as one that has this type."""

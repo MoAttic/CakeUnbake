@@ -38,15 +38,19 @@ extern void bzero(void *, u32);
 BYTES = "void Clear(void *raw) {\n    s32 i;\n    for (i = 0; i < 8; i++) ((u8 *)raw)[i] = 0;\n}\n"
 
 
+NAMED = "\nvoid Touch(void) { g_player.speed = 0; }\n"
+"""A use of the global object, so that its reader is known."""
+
+
 def judge(code: str, record: str = "Player", name: str = "unread8", assembly: str = "") -> str:
     """Why the range is refused, or an empty string."""
-    text = strip(TYPES + code)
+    text = strip(TYPES + code + NAMED)
     layouts = Layouts([text], 4)
     program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [])
     slot = next(f for f in layouts.shape(record).fields if f.name == name)
     named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
     try:
-        Reach(program, layouts, named.__contains__).refuse(record, slot)
+        Reach(program, layouts, named.__contains__, lambda _: "").refuse(record, slot)
     except Unproven as why:
         return str(why)
     return ""
@@ -67,7 +71,7 @@ def judge(code: str, record: str = "Player", name: str = "unread8", assembly: st
         "s32 Sum(Vec *v) { return v->x; }\nvoid Run(Player *p) { Sum(&p->at); }",
         "#define SELF(p) ((Player *)(p))\nvoid Run(void *p) { SELF(p)->health = 1; }",
         "void Run(u8 *bytes) { bytes[9] = 1; *(s32 *)(bytes + 8) = 1; }",
-        "Player g_players[2] = { { 1.0f, 2, { 0 }, { 0 } }, { 1.0f, 3 } };",
+        "Player g_pair[2] = { { 1.0f, 2, { 0 }, { 0 } }, { 1.0f, 3 } };\nvoid Run(void) { g_pair[1].health = 1; }",
     ],
     ids=[
         "fields", "void parameter", "whole elements", "index in bounds", "whole copies", "callback", "short view",
@@ -200,12 +204,15 @@ def test_a_way_no_build_takes_loses_nothing() -> None:
 
 def tree(files: dict[str, str]) -> str:
     """Why the range of `Player` is refused in a tree of these files."""
-    texts = [(path, text, strip(text)) for path, text in {"include/game.h": TYPES, **files}.items()]
+    texts = [
+        (path, text, strip(text))
+        for path, text in {"include/game.h": TYPES, "named.c": '#include "game.h"' + NAMED, **files}.items()
+    ]
     program = Program(texts, [], ["include"])
     layouts = Layouts([one.code for one in program.sources.files], 4)
     slot = next(f for f in layouts.shape("Player").fields if f.name == "unread8")
     try:
-        Reach(program, layouts, {"health", "haunt", "level", "wins"}.__contains__).refuse("Player", slot)
+        Reach(program, layouts, {"health", "haunt", "level", "wins"}.__contains__, lambda _: "").refuse("Player", slot)
     except Unproven as why:
         return str(why)
     return ""
@@ -269,6 +276,14 @@ def test_what_an_outside_function_gets_shares_nothing_with_its_other_arguments()
     code += "void Run(void) { g_list[0]->health = 1; g_count[0]++; Hardware(g_count); }\n"
     assert judge(code) == ""
     assert "leaves the C code" in judge(code + "void Go(void) { Hardware(g_list); }")
+
+
+def test_an_object_that_no_code_names_or_an_address_that_is_a_number_refuses() -> None:
+    assert "no code names the object g_lost" in judge("Player g_lost = { 1.0f, 2 };")
+    held = "struct { s32 kind; Player who; } g_wrapped = { 1 };\nvoid Run(void) { g_wrapped.who.health = 1; }"
+    assert judge(held)
+    assert "the fixed address 0x80100000" in judge("void Run(void) { ((Player *)0x80100000)->health = 1; }")
+    assert judge("void Run(Player *p) { p->next = (Player *)0; p->next = 0; }") == ""
 
 
 def test_other_shapes_of_c_are_followed() -> None:

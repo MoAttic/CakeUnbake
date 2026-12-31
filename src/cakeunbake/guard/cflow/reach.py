@@ -33,9 +33,16 @@ class Family:
 
 
 class Reach:
-    """Answers for one tree. `reads` says whether any code names a field."""
+    """Answers for one tree.
 
-    def __init__(self, program: Program, layouts: Layouts, reads: Callable[[str], bool]) -> None:
+    `reads` says whether any code names a field, and `stranger` what reaches a global object by its address alone.
+    """
+
+    def __init__(
+        self, program: Program, layouts: Layouts, reads: Callable[[str], bool], stranger: Callable[[str], str]
+    ) -> None:
+        self._world = program.world
+        self._stranger = stranger
         self._graph = program.graph
         self._lost = program.lost
         self._records = Records(program.world.types, layouts)
@@ -123,6 +130,7 @@ class Reach:
 
     def _refuse_in(self, record: str, spans: list[Span]) -> None:
         self._refuse_lost(record)
+        self._refuse_objects(record)
         self._refuse_overlap(record, spans, f"{record} has ")
         family = self._family(record)
         if family.refusal:
@@ -132,6 +140,15 @@ class Reach:
         places = self._records.places(record)
         for place in places:
             self._refuse_steps(record, place, spans, places)
+
+    def _refuse_objects(self, record: str) -> None:
+        """Refuse a global object that no code names, since something else must reach it, or that has a second name."""
+        for name in sorted(self._world.objects.get(record, ())):
+            if name not in self._world.named:
+                raise Unproven(f"no code names the object {name}, so its reader is not known")
+            why = self._stranger(name)
+            if why:
+                raise Unproven(why)
 
     def _refuse_lost(self, record: str) -> None:
         where = next((at for words, at in self._lost if record in words), None)

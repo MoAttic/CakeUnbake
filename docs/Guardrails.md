@@ -59,7 +59,9 @@ It is then no finding and demotes no function, but only while the C source of th
 - A second struct type that the same pointer is read as, when code names a field of it over the range, when it steps from element to element, or when its layout is not known. A global that two files declare with two types is such a pair.
 - An index or a step that can leave the field beside the range. A constant index inside its array is fine.
 - A pointer that goes to a function with no C source in the tree, to assembly, or to code that this cannot follow. A copy or clear of `sizeof` the whole struct is fine.
-- Any of these on a struct that holds the struct by value.
+- A global object of the struct that no code names, since something else must read it, such as a load from the cartridge. So does an object that `symbols.tsv` does not place, and one with a number or a second linker name inside its bytes.
+- A pointer made from a fixed address.
+- Any of these on a struct that holds the struct by value. A holder with no name of its own refuses.
 
 A function that nothing names may be called through any pointer with as many arguments, unless every value of that pointer is a function the tree names. A field at the same offset of an unrelated struct refuses nothing. The proof takes an index into an array that does not stand beside the range to stay inside that array, and it does not see DMA. The value that data gives a range is not a read.
 

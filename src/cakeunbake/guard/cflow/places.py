@@ -41,6 +41,10 @@ class Places:
 
     def temporary(self, value: Value, kind: CType) -> Value:
         """The value seen as another type."""
+        if kind.points and value.number and not value.nodes:
+            fixed = self.graph.typed(self.graph.node("cast", self.scope.name, self.count()), kind)
+            self.graph.leaves(fixed, f"the fixed address 0x{value.number:X} at {self.scope.at}")
+            return Value(kind, (fixed,))
         if not value.nodes or kind == CType(FLOAT):
             return Value(kind, number=value.number, function=value.function)
         made = self.graph.typed(self.graph.node("cast", self.scope.name, self.count()), kind)

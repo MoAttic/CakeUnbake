@@ -9,6 +9,8 @@ from dataclasses import dataclass, field, replace
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed
 
 POINTER = "*"
+UNNAMED = "unnamed."
+"""What the name made for a struct with neither a tag nor an alias starts with."""
 UNKNOWN = "?"
 VOID, BYTE, INT, FLOAT, FUNCTION = "void", "byte", "int", "float", "function"
 SCALARS = frozenset({BYTE, INT, FLOAT, UNKNOWN})
@@ -241,7 +243,7 @@ class TypeReader:
         if cursor.peek() != "{":
             self.table.tags.add(tag)
             return self.table.named(tag)
-        name = tag or owner or f"unnamed.{len(self.table.records)}"
+        name = tag or owner or f"{UNNAMED}{len(self.table.records)}"
         self.table.tags.add(name)
         self.record(name, kind == "union", cursor.group())
         return CType(name)

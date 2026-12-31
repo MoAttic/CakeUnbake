@@ -34,6 +34,7 @@ class _Names:
     private: dict[str, tuple[int, CType]] = field(default_factory=dict)
     turn: int = 0
     turns: int = 1
+    named: set[str] = field(default_factory=set)
 
     def get(self, name: str) -> tuple[int, CType] | None:
         """The node and type of a global. Which declaration a file sees must be certain.
@@ -41,6 +42,7 @@ class _Names:
         A file may give a global one type in each version. `turn` says which of them this reading takes, and `turns`
         how many there are.
         """
+        self.named.add(name)
         among = self.declared.get(name)
         if name in self.private or among is None:
             return self.private.get(name)
@@ -67,7 +69,10 @@ class Program:
         """The words of each piece of code that could not be followed, and where it stands."""
         self.sources = Sources(files, include)
         self._declared: dict[str, dict[str, list[tuple[int, CType]]]] = {}
-        self._names = {file.path: _Names(file.path, self.sources, self._declared) for file in self.sources.files}
+        self._names = {
+            file.path: _Names(file.path, self.sources, self._declared, named=self.world.named)
+            for file in self.sources.files
+        }
         for one in self.sources.files:
             self._split(one)
         self._read_types()
@@ -188,6 +193,7 @@ class Program:
                 known = self._declared.setdefault(one.name, {}).setdefault(file.path, [])
                 if found[0] not in [node for node, _ in known]:
                     known.append(found)
+            self.world.declare(one)
             if cursor.accept("="):
                 cursor.until(frozenset({","}))
             if cursor.peek():

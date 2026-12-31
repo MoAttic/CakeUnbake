@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from cakeunbake.guard.cflow.types import TypeTable
+from cakeunbake.guard.cflow.types import UNNAMED, TypeTable
 from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
 
 _MOST_ELEMENTS = 1024
@@ -90,6 +90,13 @@ class Records:
             self._holders = {}
             for outer in {self.core(one) for one in self._layouts.holders()}:
                 self._hold(outer)
+            for outer in [
+                one for one in self._types.records if one.startswith(UNNAMED) and "." not in one[len(UNNAMED) :]
+            ]:
+                for kind in self._held(outer, set()):
+                    self._holders.setdefault(kind, []).append(
+                        (outer, Place(outer, "", kind, Span(0, 0), 0, single=True))
+                    )
         found = self._holders.get(name, [])
         for outer in {one for one, _ in found}:
             self.places(outer)
