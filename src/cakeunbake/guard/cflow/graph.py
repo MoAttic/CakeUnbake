@@ -9,7 +9,7 @@ never fewer.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.cflow.types import CType
@@ -194,37 +194,41 @@ def _closure(edges: list[set[int]], starts: Iterable[int]) -> set[int]:
     return seen
 
 
-def _cycles(edges: list[set[int]]) -> Iterator[list[int]]:
-    """The strongly connected parts of a graph, each after every part it leads to (Tarjan)."""
-    order: dict[int, int] = {}
-    low: dict[int, int] = {}
-    stack: list[int] = []
-    waiting: set[int] = set()
+def _cycles(edges: list[set[int]]) -> list[list[int]]:
+    """The strongly connected parts of a graph, each after every part it leads to (Kosaraju)."""
+    back: list[list[int]] = [[] for _ in edges]
+    for node, targets in enumerate(edges):
+        for target in targets:
+            back[target].append(node)
+    seen: set[int] = set()
+    return [_part(edges, root, seen) for root in reversed(_finished(back)) if root not in seen]
+
+
+def _finished(edges: list[list[int]]) -> list[int]:
+    """Every node, each after all that a walk from it finds first."""
+    seen: set[int] = set()
+    out: list[int] = []
     for root in range(len(edges)):
-        path = [] if root in order else [(root, iter(edges[root]))]
+        path = [] if root in seen else [(root, iter(edges[root]))]
+        seen.add(root)
         while path:
             node, rest = path[-1]
-            if node not in order:
-                order[node] = low[node] = len(order)
-                stack.append(node)
-                waiting.add(node)
-            other = next((n for n in rest if n not in order or n in waiting), None)
+            other = next((n for n in rest if n not in seen), None)
             if other is None:
+                out.append(node)
                 path.pop()
-                if path:
-                    low[path[-1][0]] = min(low[path[-1][0]], low[node])
-                if low[node] == order[node]:
-                    yield _part(stack, waiting, node)
-            elif other in order:
-                low[node] = min(low[node], order[other])
             else:
+                seen.add(other)
                 path.append((other, iter(edges[other])))
+    return out
 
 
-def _part(stack: list[int], waiting: set[int], first: int) -> list[int]:
-    """Take the nodes from the top of the stack down to `first`."""
-    part = [stack.pop()]
-    while part[-1] != first:
-        part.append(stack.pop())
-    waiting.difference_update(part)
+def _part(edges: list[set[int]], root: int, seen: set[int]) -> list[int]:
+    """The nodes that a walk from one finds outside those seen before."""
+    part = [root]
+    seen.add(root)
+    for node in part:
+        fresh = edges[node] - seen
+        seen |= fresh
+        part += fresh
     return part

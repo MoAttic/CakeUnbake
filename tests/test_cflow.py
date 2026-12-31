@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from cakeunbake.guard.cflow.graph import Graph
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.reach import Reach
 from cakeunbake.guard.cflow.tokens import variants
@@ -185,3 +186,12 @@ def test_every_branch_of_a_conditional_stands_in_one_text() -> None:
     texts = ["".join(text.split()) for text in variants(code)]
     assert {"abcf", "abdf", "aef", "af"} == set(texts)
     assert all(text.count("\n") == code.count("\n") for text in variants(code))
+
+
+def test_masks_join_what_each_value_flows_to() -> None:
+    graph = Graph()
+    nodes = [graph.node(name) for name in "abcdef"]
+    for source, target in ("ab", "bc", "ca", "cd", "ed"):
+        graph.flow(nodes["abcdef".index(source)], nodes["abcdef".index(target)])
+    own = {nodes[0]: 1, nodes[3]: 2, nodes[4]: 4}
+    assert graph.masks(own) == {1 | 2, 2, 2 | 4, 0}

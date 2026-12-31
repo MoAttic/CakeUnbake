@@ -91,20 +91,23 @@ class Reach:
             graph = self._graph
             sources = graph.sources(self._pointers.get(record, []))
             found = self._families[record] = Family()
-            inside: set[int] = set()
-            made = sources
-            while bases := {base for node in made & graph.carved.keys() for base in graph.carved[node]} - inside:
-                made = graph.sources(bases)
-                inside |= made
             for node in sorted(graph.reach(sources)):
                 found.refusal = found.refusal or self._bytes(node, record) or self._view(node, record, found)
-            for node in sorted(graph.reach(inside)) if not found.refusal else ():
-                kind = graph.types[node]
-                if kind is not None and _is_record(kind) and kind.base != record:
-                    where = self._where(node)
-                    found.refusal = f"{record} lies inside {kind.base} at an offset that is not known: {where}"
-                    break
+            found.refusal = found.refusal or self._around(record, sources)
         return self._families[record]
+
+    def _around(self, record: str, made: set[int]) -> str:
+        """Why the object may lie inside another struct, at an offset that arithmetic gave its pointer."""
+        graph = self._graph
+        inside: set[int] = set()
+        while bases := {base for node in made & graph.carved.keys() for base in graph.carved[node]} - inside:
+            made = graph.sources(bases)
+            inside |= made
+        for node in sorted(graph.reach(inside)):
+            kind = graph.types[node]
+            if kind is not None and _is_record(kind) and kind.base != record:
+                return f"{record} lies inside {kind.base} at an offset that is not known: {self._where(node)}"
+        return ""
 
     def _where(self, node: int) -> str:
         return self._graph.where.get(node) or " ".join(p for p in self._graph.keys[node] if p not in "*&")
