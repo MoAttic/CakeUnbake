@@ -11,6 +11,7 @@ _TOKEN = re.compile(
     r"""|"[^"]*"|'[^']*'"""
     r"""|->|\+\+|--|<<=|>>=|\.\.\.|[-+*/%&|^<>=!]=|&&|\|\||<<|>>|\S"""
 )
+_SHOWN = 4
 _CLOSES = {"(": ")", "[": "]", "{": "}"}
 
 
@@ -47,7 +48,8 @@ class Cursor:
     def expect(self, token: str) -> None:
         """Move past this token, or fail."""
         if not self.accept(token):
-            raise Unfollowed(f"{token} is missing before {self.peek() or 'the end'}")
+            before = " ".join(self.tokens[max(0, self.at - _SHOWN) : self.at])
+            raise Unfollowed(f"{token} is missing between {before} and {self.peek() or 'the end'}")
 
     def group(self) -> list[str]:
         """The tokens inside the bracket at the place, and move past its end."""

@@ -220,6 +220,14 @@ def test_one_global_with_two_types_is_two_views() -> None:
     assert "a byte cast of Player" in tree({"a.c": main, "b.c": number})
 
 
+def test_a_value_is_no_second_definition_and_a_field_may_share_a_type_name() -> None:
+    first = "struct Packet { s32 size; };\n"
+    other = "struct Packet { s32 size; s32 kind; };\nstruct Pool { struct Packet *Packet; s32 level; };\n"
+    use = '#include "game.h"\n#include "Other.h"\nstruct Packet g_packet = { 1, 2 };\n'
+    use += "void Run(struct Pool *l, Player *p) { l->Packet->kind = 1; g_packet.kind = 2; p->health = 1; }\n"
+    assert tree({"include/First.h": first, "include/Other.h": other, "a.c": use}) == ""
+
+
 def test_a_name_means_what_the_file_includes() -> None:
     low = "typedef struct Score { s32 level; } Score;\n#define at $1\n"
     high = "typedef struct Score { s32 wins; s32 level; } Score;\n"

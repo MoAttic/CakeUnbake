@@ -19,7 +19,9 @@ _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<params>\([^)]*\
 _INCLUDE = re.compile(r"^[ \t]*#[ \t]*include[ \t]*[\"<]([^\">\n]+)[\">]", re.M)
 _ALIAS = re.compile(r"\btypedef\b(?P<of>[^;{}()]*?)\b(?P<name>[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*;")
 _WORD = re.compile(r"[A-Za-z_]\w*")
-_USE = re.compile(r"(?<![\w.>])[A-Za-z_]\w*|(?<!-)>\s*[A-Za-z_]\w*")
+_TAGGED = re.compile(r"(?:\b(?:struct|union|enum)\s+|\}\s*)\Z")
+_LOOK = 40
+"""How far back the word before a name is looked for."""
 
 
 @dataclass(frozen=True)
@@ -166,11 +168,10 @@ class Sources:
                 known[word] = f"{word}{WAY}{way}"
 
         def rename(found: re.Match[str]) -> str:
-            text = found.group(0)
-            word = text.lstrip("> \t\n")
-            return text[: len(text) - len(word)] + known.get(word, word)
+            word = found.group(0)
+            return known[word] if word in known and _is_type_use(code, found.start(), found.end()) else word
 
-        return _USE.sub(rename, code) if known else code
+        return _WORD.sub(rename, code) if known else code
 
     # Macros.
 
@@ -228,3 +229,17 @@ def _defined(code: str) -> Iterator[tuple[str, str]]:
         kind, name = alias.groups()
         if name not in _WORD.findall(kind):
             yield name, "".join(alias.group(0).split())
+
+
+def _is_type_use(code: str, start: int, end: int) -> bool:
+    """True where a name stands for a type, and not for a field, a variable or a function that shares it."""
+    before = code[max(0, start - _LOOK) : start]
+    if before.rstrip().endswith((".", "->")):
+        return False
+    if _TAGGED.search(before):
+        return True
+    after = code[end : end + _LOOK].lstrip()[:1]
+    if after.isalpha() or after in ("_", "*", ")"):
+        return True
+    statement = code[max(code.rfind(mark, 0, start) for mark in ";{}") + 1 : start]
+    return after in (";", ",", "[") and "typedef" in statement.split()

@@ -6,6 +6,7 @@ import re
 
 from cakeunbake.guard.cflow.graph import PARAMETER, RETURN
 from cakeunbake.guard.cflow.places import Places
+from cakeunbake.guard.cflow.sources import WAY
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed
 from cakeunbake.guard.cflow.types import BYTE, FLOAT, FUNCTION, INT, NOTHING, POINTER, UNKNOWN, VOID, CType
 from cakeunbake.guard.cflow.world import IndirectCall, Value
@@ -156,6 +157,8 @@ class Expressions(Places):
             if cursor.peek() != "(":
                 self.world.taken.add(function.key)
             return Value(function.type, (self.graph.node("function", function.key),), function=function.key)
+        if WAY in name:
+            raise Unfollowed(f"{name} is a type and stands for a value")
         if cursor.peek() == "(":
             return Value(CType(FUNCTION, (), CType(INT)), function=name)
         return Value(NOTHING)

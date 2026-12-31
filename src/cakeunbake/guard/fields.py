@@ -15,7 +15,7 @@ from pathlib import Path
 from cakeunbake.guard.padnames import Member, holds_bytes, opens_as_pad
 from cakeunbake.guard.source import closing_brace, definitions, depths, strip
 
-STRUCT_OPEN = re.compile(r"\b(?:struct|union)\b[^;{}()]*\{")
+STRUCT_OPEN = re.compile(r"\b(?:struct|union)\b[^;{}()=]*\{")
 
 
 @dataclass(frozen=True)
