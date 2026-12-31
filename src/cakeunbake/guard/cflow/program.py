@@ -67,6 +67,7 @@ class Program:
         self.graph = self.world.graph
         self.lost: list[tuple[frozenset[str], str]] = []
         """The words of each piece of code that could not be followed, and where it stands."""
+        self._assembly: dict[str, str] = {}
         self.sources = Sources(files, include)
         self._declared: dict[str, dict[str, list[tuple[int, CType]]]] = {}
         self._names = {
@@ -284,9 +285,14 @@ class Program:
         self.graph.leaves(self.graph.node(RETURN, signature.key), why)
 
     def _read_assembly(self, files: list[tuple[str, str]]) -> None:
-        """A name in an assembly source is used there in a way this cannot read."""
+        """A global that an assembly source names is used there in a way this cannot read.
+
+        Assembly knows no field by its name. It reaches a struct through such a global or through an argument, and an
+        argument of a function with no C source leaves the C anyway.
+        """
         for path, text in files:
-            self.lost.append((frozenset(_WORD.findall(text)), f"{path} is assembly"))
+            for name in _WORD.findall(text):
+                self._assembly.setdefault(name, f"{path} is assembly")
 
     # What only the whole tree can say.
 
@@ -319,14 +325,15 @@ class Program:
     def _mark_outside(self) -> None:
         """Mark each place that code can use which this could not read."""
         words = {name: at for names, at in reversed(self.lost) for name in names}
+        shared = self._assembly | words
         for node, key in enumerate(list(self.graph.keys)):
             if key[0] == PARAMETER:
                 self._mark_parameter(node, key[1], int(key[2]))
             elif key[0] in (GLOBAL, FIELD):
-                name = key[1] if key[0] == GLOBAL else key[2]
-                if name in words:
-                    self.graph.leaves(node, words[name])
-                    self.graph.leaves(self.graph.address(node), words[name])
+                why = shared.get(key[1]) if key[0] == GLOBAL else words.get(key[2])
+                if why:
+                    self.graph.leaves(node, why)
+                    self.graph.leaves(self.graph.address(node), why)
 
     def _mark_parameter(self, node: int, key: str, place: int) -> None:
         signature = self.world.signature(key)

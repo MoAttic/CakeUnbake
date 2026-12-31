@@ -202,7 +202,11 @@ def test_a_field_of_a_struct_written_in_place_is_followed() -> None:
 
 def test_code_that_cannot_be_followed_refuses() -> None:
     assert "cannot be followed" in judge("void Run(Player *p) { p->health = = 1; }")
-    assert "low.s is assembly" in judge("void Run(void) { }", assembly="lw $v0, 8($a0) # Player")
+    assert judge("void Run(void) { }", assembly="lw $v0, 8($a0) # next health") == ""
+    assert "low.s is assembly" in judge("void Run(void) { }", assembly="la $a0, g_current")
+    assert "Low has no C source" in judge(
+        "extern void Low(Player *p);\nvoid Run(Player *p) { Low(p); }", assembly="Low:"
+    )
     assert judge("void Run(void) { g_player.health = 1; }", assembly="la $a0, g_player")
 
 
