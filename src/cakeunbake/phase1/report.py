@@ -99,6 +99,13 @@ def _required(path: Path, what: str) -> Path:
     return path
 
 
+# A signature that a conditional directive closes: each branch names one function and the body follows the #endif.
+_BRANCH_SIGNATURE = re.compile(
+    r"^[A-Za-z_][\w \t*]*?[ \t*](?P<name>[A-Za-z_]\w*)[ \t]*\([^;{}#=]*\)[ \t]*\n(?=[ \t]*#[ \t]*(?:else|elif|endif)\b)",
+    re.M,
+)
+
+
 class _Lines:
     """The line of each function definition in a tracked source, read once per file."""
 
@@ -110,7 +117,11 @@ class _Lines:
         if source not in self.files:
             path = self.root / source
             text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-            self.files[source] = {d.name: d.line for d in definitions(strip(text)) if d.body}
+            code = strip(text)
+            found = {d.name: d.line for d in definitions(code) if d.body}
+            for head in _BRANCH_SIGNATURE.finditer(code):
+                found.setdefault(head["name"], code.count("\n", 0, head.start("name")) + 1)
+            self.files[source] = found
         return self.files[source].get(name, 0)
 
 

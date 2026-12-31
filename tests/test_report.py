@@ -14,9 +14,10 @@ import pytest
 from conftest import PLAYER_C, PLAYER_H, Tree, seed_n64_build, seed_n64_map, seed_ps2_build, seed_ps2_map
 from conftest import run as run_n64
 
+from cakeunbake.guard.cheats import TaintCache
 from cakeunbake.phase1.bars import bar, row
 from cakeunbake.phase1.load import load_program
-from cakeunbake.phase1.report import END, START, art_dir, measure, readme_block
+from cakeunbake.phase1.report import END, START, MeasureCache, art_dir, measure, readme_block
 from cakeunbake.phase1.weighted import floor_percent, overall, version_score
 from cakeunbake.project import Project, Version, load
 from cakeunbake_n64 import plugin as n64
@@ -364,6 +365,13 @@ def test_the_ps2_report_counts_the_elf_format_as_container(ps2_tree: Tree) -> No
     assert cart["blobs"] == {"decoded": 0, "estimate": 0, "total": 0}
     assert cart["code"]["total"] == sum(r.size for r in program.code_regions())
     assert cart["container"]["total"] == cart["rom_size"] - cart["code"]["total"] - cart["data"]["total"]
+
+
+def test_a_signature_closed_by_a_conditional_has_a_line(tmp_path: Path) -> None:
+    text = "#if A\nint first(int a,\n          int b)\n#else\nint *second(int a)\n#endif\n{\n    return 0;\n}\n"
+    (tmp_path / "a.c").write_text(text, encoding="utf-8")
+    lines = MeasureCache(tmp_path, TaintCache()).lines
+    assert [lines.of("a.c", name) for name in ("first", "second", "third")] == [2, 5, 0]
 
 
 def test_the_docs_folder_is_the_project_setting(tmp_path: Path, n64_tree: Tree) -> None:
