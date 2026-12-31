@@ -5,7 +5,8 @@ padding only when every proof holds, and any other byte stays in code or data:
 
 - It is shorter than the alignment its end sits on, `ALIGNMENT` at most.
 - Both ends touch matched functions, exact data or object sections of the link map. The end of the region is an end too.
-- No symbol starts in it, with or without a size, and it is not the delay slot of a jump or branch.
+- No symbol starts in it, with or without a size. A `FILE_MARKERS` label does not count.
+- It is not the delay slot of a jump or branch.
 - It holds only 0x00 (a MIPS nop) or only 0xFF. This is `alignment`.
 - Or it holds other bytes, and the link map shows that they lie between two object sections and inside none. This is
   `slack`: what the buffer of the original linker held. Bytes of such a hole inside an object section must be 0x00.
@@ -25,6 +26,8 @@ from cakeunbake.program import Program, Region
 ALIGNMENT = 16
 """The largest object alignment whose fill counts. A longer hole is unmapped code or data."""
 FILLS = (b"\x00", b"\xff")
+FILE_MARKERS = frozenset({"gcc2_compiled.", "__gnu_compiled_c"})
+"""The labels GCC writes at the start of each file. They name the file and no byte, so they claim nothing."""
 
 
 @dataclass(frozen=True)

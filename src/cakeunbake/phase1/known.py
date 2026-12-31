@@ -8,7 +8,7 @@ from typing import Protocol
 
 from cakeunbake.phase1.linked import Linked
 from cakeunbake.phase1.model import Unit, read_symbols, symbols_path
-from cakeunbake.phase1.padding import Known
+from cakeunbake.phase1.padding import FILE_MARKERS, Known
 from cakeunbake.phase1.spans import Spans
 
 UNMATCHED = "unmatched"
@@ -46,6 +46,6 @@ def known_of(
         claimed += [(s.address, s.address + s.size) for s in linked.symbols]
         return Known(matched, exact, claimed, linked.objects)
     if symbols_path(folder).is_file():
-        claimed += [(s.address, s.address + s.size) for s in read_symbols(folder)]
+        claimed += [(s.address, s.address + s.size) for s in read_symbols(folder) if s.name not in FILE_MARKERS]
     claimed += [(u.start, u.end) for u in units if u.kind != "code"]
     return Known(matched, exact, claimed)

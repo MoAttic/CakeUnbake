@@ -57,7 +57,7 @@ The `linking` row shows the container bytes and their share of the image. Every 
 
 A hole in a code or data region leaves the `total` of that bucket only when every proof holds.
 
-- No function, exact data, symbol, data unit or label claims a byte of it.
+- No function, exact data, symbol, data unit or label claims a byte of it. The two labels GCC writes for each file claim none.
 - It is shorter than the alignment its end sits on, 16 bytes at most.
 - Each end touches a matched function, exact data, an object section of the link map or the end of the region.
 - It is not the delay slot of a jump or branch.

@@ -27,6 +27,7 @@ from cakeunbake.binary.mips import has_delay_slot
 from cakeunbake.guard.readme import _cart_problems
 from cakeunbake.phase1.bars import linking_row
 from cakeunbake.phase1.load import load_program
+from cakeunbake.phase1.model import Symbol, read_symbols, write_symbols
 from cakeunbake.phase1.padding import ImagePadding, Known, Objects, Padding, container_bucket, region_padding
 from cakeunbake.phase1.report import measure
 from cakeunbake.phase1.weighted import version_score
@@ -188,6 +189,17 @@ def test_an_n64_report_reaches_the_whole_code_once_every_function_matches(n64_tr
     assert _cart_problems(cart) == []
     broken = {**cart, "container": {**cart["container"], "image": 0}}
     assert _cart_problems(broken) == [f"container holds {0x1000 + 12} bytes but its parts take 12"]
+
+
+@pytest.mark.parametrize(("name", "alignment"), [("gcc2_compiled.", 12), ("tableEnd", 8)])
+def test_a_file_marker_claims_no_byte_and_any_other_label_does(n64_tree: Tree, name: str, alignment: int) -> None:
+    assert run_n64(n64_tree, "dig") == 0
+    seed_n64_map(n64_tree)
+    seed_n64_build(n64_tree, n64_rows())
+    folder = n64_tree.root / "versions" / "us"
+    write_symbols(folder, [*read_symbols(folder), Symbol(name, 0x8000042C, 0, "label", "main.c")])
+    cart, _program = report(n64_tree, n64)
+    assert cart["container"]["alignment"] == {"code": alignment, "data": 0}
 
 
 def test_an_n64_report_keeps_unproven_bytes_in_code(n64_tree: Tree) -> None:

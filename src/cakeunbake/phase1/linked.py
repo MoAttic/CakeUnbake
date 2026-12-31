@@ -21,7 +21,7 @@ from typing import Any
 from cakeunbake import tsv
 from cakeunbake.binary.elf import Elf, ElfError
 from cakeunbake.phase1.model import FUNCTION_COLUMNS, Symbol, Unit, write_symbols, write_units
-from cakeunbake.phase1.padding import Objects
+from cakeunbake.phase1.padding import FILE_MARKERS, Objects
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program, Region
 from cakeunbake.project import Project, ProjectError, Version
@@ -86,7 +86,8 @@ def _objects(placed: list[Section], elf: Elf) -> Objects:
     text = [(a, a + n) for name, a, n, _ in placed if name.startswith(TEXT)]
     other = [(a, a + n) for name, a, n, _ in placed if not name.startswith(TEXT)]
     kinds = ("FUNC", "OBJECT", "NOTYPE")
-    labels = [s.value for s in elf.symbols() if s.type in kinds and 0 < s.shndx < len(elf.sections)]
+    named = [s for s in elf.symbols() if s.type in kinds and s.name not in FILE_MARKERS]
+    labels = [s.value for s in named if 0 < s.shndx < len(elf.sections)]
     return Objects(text, other, labels)
 
 
