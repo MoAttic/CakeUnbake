@@ -51,17 +51,17 @@ It is then no finding and demotes no function, but only while the C source of th
 - **Name:** an unread range MUST take this one name. A bitfield that starts inside a byte adds its first bit, as in `unread8_3`. A field that code touches MUST NOT take the name or the tag, and `@unread` on such a field is a finding of its own.
 - **Line:** other ranges and fields that code names MAY share the line. One refused range refuses every range of the line.
 - **Source:** the tree has no unmapped unit and no `INCLUDE_ASM`. The struct is named and defined once, and the range is in no union and no struct written in place.
-- **Offset:** it follows from the type definitions, bitfields included. An attribute, a conditional in a body or an unknown type refuses.
+- **Offset:** it follows from the type definitions, bitfields and `aligned(N)` included. Any other attribute, a conditional in a body or an unknown type refuses.
 
-`guard/cflow` follows every pointer of the tree through casts, `void *` and integer variables, fields, unions, arguments, results and calls through pointers. It reads each branch of each conditional and each meaning of each macro. These refuse a range:
+`guard/cflow` follows every pointer of the tree through casts, `void *` and integer variables, fields, unions, arguments, results and calls through pointers. It reads each file with the names its own includes give it, and each branch of each conditional the way a build takes it. These refuse a range:
 
 - A pointer to the struct that is read as bytes or numbers, or that takes part in arithmetic as a number.
-- A second struct type that the same pointer is read as, when code names a field of it over the range, when it steps from element to element, or when its layout is not known.
+- A second struct type that the same pointer is read as, when code names a field of it over the range, when it steps from element to element, or when its layout is not known. A global that two files declare with two types is such a pair.
 - An index or a step that can leave the field beside the range. A constant index inside its array is fine.
 - A pointer that goes to a function with no C source in the tree, to assembly, or to code that this cannot follow. A copy or clear of `sizeof` the whole struct is fine.
 - Any of these on a struct that holds the struct by value.
 
-A function that nothing names may be called through any pointer with as many arguments. A field at the same offset of an unrelated struct refuses nothing. The proof takes an index into an array that does not stand beside the range to stay inside that array, and it does not see DMA. The value that data gives a range is not a read.
+A function that nothing names may be called through any pointer with as many arguments, unless every value of that pointer is a function the tree names. A field at the same offset of an unrelated struct refuses nothing. The proof takes an index into an array that does not stand beside the range to stay inside that array, and it does not see DMA. The value that data gives a range is not a read.
 
 ## Assembler macros outside a body
 
