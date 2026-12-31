@@ -54,8 +54,9 @@ HEAD = re.compile(r"\| (?P<version>\S+) .* SHA256 `(?P<sha>[0-9a-f]{64})` \|")
 OVERVIEW = re.compile(r'<a href="https?://[^"]+"><img src="[^"]+\.svg" width="720"></a>')
 HEADING = re.compile(r"(#{1,6}) +(.*)")
 LINK_LICENSE = "[CC0 1.0](LICENSE)"
-UNIT_ROWS = ("code", "data", "functions", "blobs", "linking")
-NO_BLOB_ROWS = tuple(x for x in UNIT_ROWS if x != "blobs")
+BLOBS = "blobs"
+UNIT_ROWS = ("code", "data", "functions", BLOBS, "linking")
+NO_BLOB_ROWS = tuple(x for x in UNIT_ROWS if x != BLOBS)
 
 
 def _split(text: str) -> tuple[list[str], dict[str, list[str]], list[str]]:
@@ -193,7 +194,7 @@ def _container_bytes(container: dict[str, Any]) -> tuple[int, int]:
 def _cart_problems(cart: dict[str, Any]) -> list[str]:
     """The byte invariants one cart breaks. A cart that lacks a figure raises KeyError or TypeError."""
     out: list[str] = []
-    code, data, funcs, blobs = cart["code"], cart["data"], cart["functions"], cart["blobs"]
+    code, data, funcs, blobs = cart["code"], cart["data"], cart["functions"], cart[BLOBS]
     if funcs["total"] > 0 and not code["total"] > 0:
         out.append("counts functions but no code bytes")
     for name, part in (("code", code), ("data", data), ("functions", funcs)):
