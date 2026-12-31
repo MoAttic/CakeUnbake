@@ -16,7 +16,7 @@ Rules, each with a finding id:
   then one row per version,
   each a weighted percentage. An overview link or image is optional. Then one single column table per version, each in
   the order of its row, with a header cell that holds its SHA256 and a body cell with the `code`, `data`,
-  `functions` and `blobs` rows. A binary without blobs reads `N/A` in its `blobs` row.
+  `functions`, `blobs` and `linking` rows. A binary without blobs reads `N/A` in its `blobs` row.
 - readme.license: `## License` links the CC0 1.0 `LICENSE`.
 - readme.dependencies: `## Dependencies` holds the dependency markers and only list items between them.
 - readme.heading: no H3 or deeper heading, so no cheesy subheader.
@@ -54,7 +54,7 @@ HEAD = re.compile(r"\| (?P<version>\S+) .* SHA256 `(?P<sha>[0-9a-f]{64})` \|")
 OVERVIEW = re.compile(r'<a href="https?://[^"]+"><img src="[^"]+\.svg" width="720"></a>')
 HEADING = re.compile(r"(#{1,6}) +(.*)")
 LINK_LICENSE = "[CC0 1.0](LICENSE)"
-UNIT_ROWS = ("code", "data", "functions", "blobs")
+UNIT_ROWS = ("code", "data", "functions", "blobs", "linking")
 
 
 def _split(text: str) -> tuple[list[str], dict[str, list[str]], list[str]]:
@@ -175,12 +175,18 @@ def _table_findings(version: str, table: list[str], path: str) -> list[Finding]:
         match = ROW.fullmatch(cell)
         labels.append((match.group("label") or match.group("na")) if match else "")
     if tuple(labels) != UNIT_ROWS:
-        return [Finding("readme.progress", path, f"the table of `{version}` holds rows code, data, functions, blobs")]
+        return [Finding("readme.progress", path, f"the table of `{version}` holds rows {', '.join(UNIT_ROWS)}")]
     return []
 
 
 def _text_findings(rule: str, name: str, body: list[str], expected: list[str], path: str) -> list[Finding]:
     return [] if [x for x in body if x != ""] == expected else [Finding(rule, path, f"`## {name}` is not canonical")]
+
+
+def _container_bytes(container: dict[str, Any]) -> tuple[int, int]:
+    """The total of the container block, and what its parts add up to."""
+    parts = sum(sum(container[kind].values()) for kind in ("alignment", "slack"))
+    return int(container["total"]), int(container["image"]) + parts
 
 
 def _cart_problems(cart: dict[str, Any]) -> list[str]:
@@ -194,6 +200,9 @@ def _cart_problems(cart: dict[str, Any]) -> list[str]:
             out.append(f"{name} exact and fuzzy exceed the total")
     if blobs["decoded"] + blobs["estimate"] > blobs["total"]:
         out.append("blobs decoded and estimate exceed the total")
+    held, listed = _container_bytes(cart["container"])
+    if held != listed:
+        out.append(f"container holds {held} bytes but its parts take {listed}")
     parts = (
         code["total"]
         - code["packed"]["total"]
@@ -201,7 +210,7 @@ def _cart_problems(cart: dict[str, Any]) -> list[str]:
         - data["packed"]["total"]
         + cart["packed_rom"]["total"]
         + blobs["total"]
-        + cart["container"]["total"]
+        + held
     )
     if parts != cart["rom_size"]:
         out.append(f"parts take {parts} of {cart['rom_size']} image bytes")

@@ -21,11 +21,13 @@ from typing import Any
 from cakeunbake import tsv
 from cakeunbake.binary.elf import Elf, ElfError
 from cakeunbake.phase1.model import FUNCTION_COLUMNS, Symbol, Unit, write_symbols, write_units
+from cakeunbake.phase1.padding import Objects
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program, Region
 from cakeunbake.project import Project, ProjectError, Version
 
 DATA_PREFIXES = (".data", ".rdata", ".rodata", ".sdata", ".srdata")
+TEXT = ".text"
 RUN_GAP = 15
 FULL = re.compile(r"^ (\.\S+)\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)\s+(\S+)\s*$")
 NAME_ONLY = re.compile(r"^ (\.\S+)\s*$")
@@ -43,10 +45,11 @@ class Linked:
     rows: list[dict[str, str]]
     data_exact: list[tuple[int, int]]
     verdict: dict[str, Any]
+    objects: Objects
 
 
 def read_map(path: Path) -> list[Section]:
-    """The sized object file sections of a link map: (section, address, size, object)."""
+    """The sized sections of a link map: (section, address, size, file). A member of an archive names `lib.a(x.o)`."""
     if not path.is_file():
         raise ProjectError(f"{path} is not there: link the version to write its map")
     lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
@@ -69,7 +72,22 @@ def read_map(path: Path) -> list[Section]:
         if cont and pending:
             out.append((pending, int(cont.group(1), 16), int(cont.group(2), 16), cont.group(3)))
         pending = None
-    return [s for s in out if s[3].endswith(".o") and s[2] > 0]
+    return [s for s in out if s[2] > 0]
+
+
+def _sections(path: Path, strip: str, skip: tuple[str, ...]) -> tuple[list[Section], list[Section]]:
+    """Every section of the link map, and the ones of the object files that count as code and data."""
+    placed = read_map(path)
+    return placed, [s for s in placed if s[3].endswith(".o") and not s[3].removeprefix(strip).startswith(skip)]
+
+
+def _objects(placed: list[Section], elf: Elf) -> Objects:
+    """Every section the link placed, skipped objects and archive members too, and every symbol address."""
+    text = [(a, a + n) for name, a, n, _ in placed if name.startswith(TEXT)]
+    other = [(a, a + n) for name, a, n, _ in placed if not name.startswith(TEXT)]
+    kinds = ("FUNC", "OBJECT", "NOTYPE")
+    labels = [s.value for s in elf.symbols() if s.type in kinds and 0 < s.shndx < len(elf.sections)]
+    return Objects(text, other, labels)
 
 
 def runs(spans: list[tuple[int, int]], gap: int) -> list[tuple[int, int]]:
@@ -138,17 +156,15 @@ def read_linked(project: Project, plugin: ConsolePlugin, version: Version, progr
     packed = [p.region for p in program.packed]
     regions = [r for r in program.regions if not r.nobits] + packed
     strip = f"{project.build.relative_to(project.root).as_posix()}/{version.name}/"
-    sections = [
-        s for s in read_map(map_path) if not any(s[3].removeprefix(strip).startswith(p) for p in project.skip_objects)
-    ]
-    text = _Owner([(a, a + n, o) for name, a, n, o in sections if name.startswith(".text")], strip)
+    placed_sections, sections = _sections(map_path, strip, project.skip_objects)
+    text = _Owner([(a, a + n, o) for name, a, n, o in sections if name.startswith(TEXT)], strip)
     data = _Owner([(a, a + n, o) for name, a, n, o in sections if name.startswith(DATA_PREFIXES)], strip)
     by_object: dict[tuple[str, str, str], list[tuple[int, int]]] = {}
     for name, a, n, o in sections:
         region = _region_of(regions, a)
         if region is None:
             continue
-        kind = "code" if name.startswith(".text") else "data" if name.startswith(DATA_PREFIXES) else None
+        kind = "code" if name.startswith(TEXT) else "data" if name.startswith(DATA_PREFIXES) else None
         if kind is None or (kind == "code") != region.code:
             continue
         by_object.setdefault((_unit_name(o, strip), region.name, kind), []).append((a, a + n))
@@ -216,7 +232,7 @@ def read_linked(project: Project, plugin: ConsolePlugin, version: Version, progr
         if region in packed and _loaded_bytes(elf, a, end - a) != program.read(a, end - a):
             continue
         exact.append((a, end))
-    return Linked(units, symbols, rows, runs(exact, 0), verdict)
+    return Linked(units, symbols, rows, runs(exact, 0), verdict, _objects(placed_sections, elf))
 
 
 # @PersistentWrite: the report and the later phases read these tables

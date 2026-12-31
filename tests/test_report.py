@@ -13,8 +13,9 @@ from typing import Any
 from conftest import PLAYER_C, PLAYER_H, Tree, seed_n64_build, seed_n64_map, seed_ps2_build, seed_ps2_map
 from conftest import run as run_n64
 
+from cakeunbake.phase1.bars import bar, row
 from cakeunbake.phase1.load import load_program
-from cakeunbake.phase1.report import END, START, art_dir, bar, measure, readme_block, row
+from cakeunbake.phase1.report import END, START, art_dir, measure, readme_block
 from cakeunbake.phase1.weighted import floor_percent, overall, version_score
 from cakeunbake.project import Project, Version, load
 from cakeunbake_n64 import plugin as n64
@@ -81,7 +82,12 @@ def _cart(
             "total": functions[2],
         },
         "blobs": {"decoded": blobs[0], "estimate": 0, "total": blobs[1]},
-        "container": {"total": container},
+        "container": {
+            "total": container,
+            "image": container,
+            "alignment": {"code": 0, "data": 0},
+            "slack": {"code": 0, "data": 0},
+        },
         "header": {"game_id": game_id, "country": country, "bytes": 0},
         "sha256": sha256,
         "cartridge_id": cartridge_id,
@@ -104,8 +110,8 @@ def test_bar_and_row_flooring_and_fuzzy_reach() -> None:
     with_fuzzy = row("code", 9, 529012, 901500, 978924)
     assert with_fuzzy == "code      [██████████▒▒▒▒▒▒▒▒░░]  54.04% (~92.09%)  529,012 of 978,924"
 
-    full = row("all", 8, 41938786, 41938786, 41938786, "bytes")
-    assert full == "all      [████████████████████]  100.00%  41,938,786 of 41,938,786 bytes"
+    full = row("all", 8, 41938786, 41938786, 41938786)
+    assert full == "all      [████████████████████]  100.00%  41,938,786 of 41,938,786"
 
 
 def test_readme_block_canonical_zero_pipe_table_layout(tmp_path: Path) -> None:
@@ -164,7 +170,8 @@ def test_readme_block_canonical_zero_pipe_table_layout(tmp_path: Path) -> None:
     assert "</code><br><code>data      [" in lines[7]
     assert "</code><br><code>functions [" in lines[7]
     assert "</code><br><code>blobs     [" in lines[7]
-    assert lines[7].endswith("0 of 838,273</code></pre> |")
+    assert "</code><br><code>linking   [" in lines[7]
+    assert lines[7].endswith("  0.00%  0 of 2,606,981</code></pre> |")
 
     assert lines[8] == ""
     assert lines[9] == f"| eu (SLES-50078, Europe). PAL release, v1.00. SHA256 `{'2' * 64}` |"
@@ -285,7 +292,7 @@ def test_the_n64_report_keeps_dead_code_in_code_and_fill_in_the_container(n64_tr
     asset = {"start": end + 16, "end": end + 32, "name": "a", "kind": "asset", "exact": True}
     (project.build / "us" / "blobs-decoded.json").write_text(json.dumps([asset]))
     cart = measure(project, n64, version, program).cart
-    assert cart["container"] == {"total": 0x1000 + 16 + 24}
+    assert cart["container"]["total"] == cart["container"]["image"] == 0x1000 + 16 + 24
     assert cart["blobs"] == {"decoded": 16, "estimate": 0, "total": 24}
     # Functions nothing calls stay in the code total, matched or not.
     assert cart["code"]["total"] == 0x50
@@ -309,7 +316,7 @@ def test_a_decoded_fill_run_counts_as_container_not_as_blobs(n64_tree: Tree) -> 
     ]
     (project.build / "us" / "blobs-decoded.json").write_text(json.dumps(spans))
     cart = measure(project, n64, version, program).cart
-    assert cart["container"] == {"total": 0x1000 + 16 + 24}
+    assert cart["container"]["total"] == cart["container"]["image"] == 0x1000 + 16 + 24
     assert cart["blobs"] == {"decoded": 8, "estimate": 0, "total": 8}
     assert sum(cart[k]["total"] for k in ("code", "data", "blobs", "container")) == cart["rom_size"]
 

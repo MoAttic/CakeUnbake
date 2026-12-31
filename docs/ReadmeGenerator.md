@@ -7,7 +7,7 @@
 - An optional centered Ko-fi badge on line 1. The generator always writes it.
 - Title `# <title> decompilation`, the matching decompilation line, and the no game content notice.
 - An optional centered restoration block, written only when a link or image is configured.
-- `## Progress` with the exact markers, an `all` row plus one row per version, each a [weighted score](#the-score), the optional website overview link when `map_link` is set, and one single column table per version holding its SHA256 and its code, data, functions and blobs rows. A binary without blobs reads `N/A` in its `blobs` row.
+- `## Progress` with the exact markers, an `all` row plus one row per version, each a [weighted score](#the-score), the optional website overview link when `map_link` is set, and one single column table per version holding its SHA256 and its code, data, functions, blobs and [linking](#the-linking-row) rows. A binary without blobs reads `N/A` in its `blobs` row.
 - `## License` and `## Dependencies` with the dependency markers.
 
 ## Configuration
@@ -32,7 +32,7 @@ Every byte of an image sits in one of four disjoint buckets.
 - **Code**: all executable bytes, dead and unreferenced leftover functions and PS2 VU microprograms among them.
 - **Data**: read only and initialized data.
 - **Blobs**: game assets inside the binary.
-- **Container**: executable format and linker bytes. It weighs nothing.
+- **Container**: container and linker overhead, which is executable format bytes and [alignment padding](#the-linking-row). It weighs nothing.
   - N64: the ROM header and boot block, a gap of only `0x00` or only `0xFF` between claimed spans, and the trailing fill.
   - PS2: the ELF headers and tables, symbols, strings, `.mdebug`, `.reginfo`, fill, and every other byte outside code, data and decoded blobs.
 
@@ -46,3 +46,21 @@ Code, data and blobs each read 0 to 100% on their own, then weigh by one of two 
 The `all` row is the plain mean of the version scores. The first figure counts clean exact bytes, and the figure after `~` counts every byte that matches. A bucket of no bytes has nothing left to match and counts as whole. The arithmetic is exact and only the shown figure is floored.
 
 `cakeunbake history` shows the same score. A snapshot of `progress.json` without `container` bytes is not scored, and the table names how many there are.
+
+## The linking row
+
+The `linking` row shows the container bytes and their share of the image. Every one of its bytes is accounted for, so the row has no matched share. The `container` block of `progress.json` splits its `total`.
+
+- `image`: the bytes outside every code and data region, which are the headers, the tables and the fill between regions.
+- `alignment`: fill of only `0x00` or only `0xFF` inside a code or data region, counted as `code` and `data`.
+- `slack`: other bytes the original linker left between two objects, counted as `code` and `data`.
+
+A hole in a code or data region leaves the `total` of that bucket only when every proof holds.
+
+- No function, exact data, symbol, data unit or label claims a byte of it.
+- It is shorter than the alignment its end sits on, 16 bytes at most.
+- Each end touches a matched function, exact data, an object section of the link map or the end of the region.
+- It is not the delay slot of a jump or branch.
+- Bytes that are not uniform fill count only with a link map that shows them between two object sections.
+
+A hole that fails one proof stays in code or data and keeps that row below 100%. A compressed segment holds no image bytes of its own, so its padding stays too. A tree with its own report calls `region_padding` and `container_bucket` of `cakeunbake.phase1.padding`.

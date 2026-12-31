@@ -59,7 +59,7 @@ The readme guard reads the text and names the rule, as `readme.title` or `readme
 - The H2 sections MUST be Progress, License and Dependencies, in that order.
 - The file MUST NOT hold any other H2 section such as Status, Setup, Commands or Layout, and MUST NOT hold an H3.
 - Progress MUST hold the progress markers, an `all` row, one row per version, and one single column table per version.
-- Each table MUST hold the SHA256 and the code, data, functions and blobs rows.
+- Each table MUST hold the SHA256 and the code, data, functions, blobs and linking rows.
 - The `all` and version rows MUST be the [weighted score](ReadmeGenerator#the-score).
 - License MUST link the CC0 1.0 `LICENSE`, and Dependencies MUST hold the dependency markers.
 

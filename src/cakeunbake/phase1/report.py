@@ -12,7 +12,8 @@ progress.json is schema 2: one cart per version with the `code`, `data` and `fun
 exact and fuzzy together), the `blobs` and the `container` bytes, and the parsed `header` block the plugin reads.
 Every image byte is one of code, data, blobs or container. `container.total` counts the header bytes and the bytes
 outside code, data, compressed and decoded blocks that are executable format or linker bytes, decoded fill among
-them. `blobs` are the rest. The README `all` and version rows are the weighted score of `phase1/weighted.py`.
+them, as `container.image`, and the linker alignment padding of `phase1/padding.py`, which leaves the code and data
+totals. `blobs` are the rest. The README `all` and version rows are the weighted score of `phase1/weighted.py`.
 `code.packed` and `data.packed` are the parts of the code and data held only compressed in the image:
 they count as code and data, but their bytes are not bytes of the ROM, so sums over the ROM leave them out.
 `packed_rom` is the ROM bytes of the compressed blocks, each credited exact and fuzzy in the proportion of its unpacked
@@ -42,10 +43,14 @@ from typing import Any
 from cakeunbake.guard.cheats import TaintCache
 from cakeunbake.guard.lint import tree_cache
 from cakeunbake.guard.source import definitions, strip
+from cakeunbake.phase1.bars import LABEL, linking_row, row, score_row
 from cakeunbake.phase1.grade import grade
+from cakeunbake.phase1.known import known_of
 from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
-from cakeunbake.phase1.weighted import Decoded, Score, overall, split_fill, version_score
+from cakeunbake.phase1.padding import container_bucket, program_padding
+from cakeunbake.phase1.spans import merge, overlap, subtract
+from cakeunbake.phase1.weighted import Decoded, overall, split_fill, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
@@ -60,37 +65,6 @@ START = "<!-- progress -->"
 END = "<!-- /progress -->"
 ROWS, CELLS = 12, 180
 STATES = ("exact", "fuzzy", "unmatched")
-
-
-def _floor_pct(part: int, total: int) -> float:
-    return (10000 * int(part) // int(total)) / 100 if total else 0.0
-
-
-def bar(exact: int, reach: int, total: int, width: int = 20) -> str:
-    if total <= 0:
-        return "░" * width
-    solid = max(0, min(width, (int(exact) * width) // int(total)))
-    reach_cells = max(solid, min(width, (int(reach) * width) // int(total)))
-    partial = reach_cells - solid
-    return "█" * solid + "▒" * partial + "░" * (width - solid - partial)
-
-
-def row(label: str, width: int, exact: int, reach: int, total: int, unit: str = "") -> str:
-    percent = _floor_pct(exact, total)
-    fuzzy = _floor_pct(reach, total)
-    suffix = f" (~{fuzzy:.2f}%)" if fuzzy != percent else ""
-    tail = f" {unit}" if unit else ""
-    return f"{label.ljust(width)} [{bar(exact, reach, total)}]  {percent:5.2f}%{suffix}  {exact:,} of {total:,}{tail}"
-
-
-def score_row(label: str, width: int, score: Score) -> str:
-    """A weighted row: the strict share, then the byte matched reach where it is further."""
-    exact, reach = score.exact, score.reach
-    total = exact.denominator * reach.denominator
-    done, far = exact.numerator * reach.denominator, reach.numerator * exact.denominator
-    percent, fuzzy = _floor_pct(done, total), _floor_pct(far, total)
-    suffix = f" (~{fuzzy:.2f}%)" if fuzzy != percent else ""
-    return f"{label.ljust(width)} [{bar(done, far, total)}]  {percent:5.2f}%{suffix}"
 
 
 @dataclass(frozen=True)
@@ -113,36 +87,6 @@ class Measured:
     data_spans: list[tuple[int, int]]
     unit_functions: list[UnitFunction]
     unit_paths: list[str]
-
-
-def merge(ranges: list[tuple[int, int]], floor: int = 0) -> list[tuple[int, int]]:
-    """The ranges sorted and joined where they touch, each cut to start at `floor` or later."""
-    out: list[tuple[int, int]] = []
-    for a, b in sorted((max(a, floor), b) for a, b in ranges):
-        if a >= b:
-            continue
-        if out and a <= out[-1][1]:
-            out[-1] = (out[-1][0], max(out[-1][1], b))
-        else:
-            out.append((a, b))
-    return out
-
-
-def _subtract(spans: list[tuple[int, int]], cut: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """The spans with every byte of the merged, sorted `cut` ranges removed."""
-    out: list[tuple[int, int]] = []
-    for a, b in spans:
-        for c, d in cut:
-            if d <= a or c >= b:
-                continue
-            if c > a:
-                out.append((a, c))
-            a = max(a, d)
-            if a >= b:
-                break
-        if a < b:
-            out.append((a, b))
-    return out
 
 
 def _offset(value: Any, where: str) -> int:
@@ -199,7 +143,7 @@ def read_decoded(path: Path, head: int, rom_size: int, taken: list[tuple[int, in
     out: dict[bool, list[list[Any]]] = {True: [], False: []}
     claimed = list(taken)
     for start, end, name, kind, exact in sorted(entries, key=lambda e: not e[4]):
-        pieces = _subtract(merge([(start, min(end, rom_size))], head), claimed)
+        pieces = subtract(merge([(start, min(end, rom_size))], head), claimed)
         out[exact].extend([name, a, b - a, kind] for a, b in pieces)
         claimed = merge([*claimed, *pieces])
     return Decoded(_joined(out[True]), _joined(out[False]))
@@ -238,11 +182,6 @@ class MeasureCache:
         self.lines = _Lines(root)
 
 
-def _overlap(a: int, b: int, spans: list[tuple[int, int]]) -> int:
-    """The bytes of [a, b) that the spans cover."""
-    return sum(max(0, min(b, d) - max(a, c)) for c, d in spans)
-
-
 def _packed_rom(
     program: Program, rom_spans: list[tuple[int, int]], functions: list[UnitFunction], data_exact: list[tuple[int, int]]
 ) -> dict[str, int]:
@@ -258,7 +197,7 @@ def _packed_rom(
                 exact += sum(f.size for f in functions if f.state == "exact" and p.region.holds(f.address))
                 fuzzy += sum(f.size for f in functions if f.state == "fuzzy" and p.region.holds(f.address))
             else:
-                exact += _overlap(p.region.vaddr, p.region.end, data_exact)
+                exact += overlap(p.region.vaddr, p.region.end, data_exact)
         if total == 0:
             raise ProjectError(f"the compressed block at 0x{start:x} holds no packed segment")
         length = end - start
@@ -339,9 +278,11 @@ def measure(
     for fn in unit_functions:
         if any(a <= fn.address < b for a, b in packed_code):
             packed_code_done[fn.state] += fn.size
-    packed_data_done = sum(_overlap(a, b, packed_data) for a, b in data_exact)
-    code_total = rom_code_total + packed_code_total
-    data_total = rom_data_total + packed_data_total
+    packed_data_done = sum(overlap(a, b, packed_data) for a, b in data_exact)
+    known = known_of(project.version_dir(version.name), linked, units, unit_functions, data_exact)
+    padding = program_padding(program, known, head)
+    code_total = rom_code_total + packed_code_total - padding.code.total
+    data_total = rom_data_total + packed_data_total - padding.data.total
     data_done = sum(b - a for a, b in data_exact)
     packed_rom = _packed_rom(program, packed_rom_spans, unit_functions, data_exact)
     taken = merge([*code_spans, *data_spans, *packed_rom_spans])
@@ -353,10 +294,9 @@ def measure(
         )
     decoded, decoded_fill = split_fill(read_decoded(decoded_file, head, len(program.data), taken), program.data)
     claimed = merge([*taken, *((e[1], e[1] + e[2]) for e in [*decoded.exact, *decoded.estimate])])
-    unclaimed = _subtract([(head, len(program.data))], claimed)
-    fill = [*decoded_fill, *plugin.container_spans(program, _subtract(unclaimed, merge(decoded_fill)))]
+    unclaimed = subtract([(head, len(program.data))], claimed)
+    fill = [*decoded_fill, *plugin.container_spans(program, subtract(unclaimed, merge(decoded_fill)))]
     fill_total = sum(b - a for a, b in fill)
-    container_total = head + fill_total
     blobs_done = sum(int(e[2]) for e in decoded.exact)
     blobs_estimate = sum(int(e[2]) for e in decoded.estimate)
     blobs_total = sum(b - a for a, b in unclaimed) - fill_total + blobs_done + blobs_estimate
@@ -368,7 +308,7 @@ def measure(
         raise ProjectError(f"version {version.name}: {matched} of {code_total} code bytes match")
     if data_done > data_total:
         raise ProjectError(f"version {version.name}: {data_done} of {data_total} data bytes are exact")
-    parts = rom_code_total + rom_data_total + packed_rom["total"] + blobs_total + container_total
+    parts = rom_code_total + rom_data_total + packed_rom["total"] + blobs_total + head + fill_total
     if parts != len(program.data):
         raise ProjectError(f"version {version.name}: the parts take {parts} of {len(program.data)} image bytes")
     exact_spans.extend((int(e[1]), int(e[1]) + int(e[2])) for e in decoded.exact)
@@ -379,7 +319,6 @@ def measure(
     cart_id = str(header.get("game_id", version.name))
     cartridge_id = facts.get("cartridge_id") or str(header.get("game_id", "")) or cart_id
     region = facts.get("region") or str(header.get("country", ""))
-    description = facts.get("description", "")
     cart: dict[str, Any] = {
         "id": cart_id,
         "version": version.name,
@@ -400,13 +339,13 @@ def measure(
         "packed_rom": packed_rom,
         "functions": _bucket(count["exact"], count["fuzzy"], len(rows)),
         "blobs": {"decoded": blobs_done, "estimate": blobs_estimate, "total": blobs_total},
-        "container": {"total": container_total},
+        "container": container_bucket(head + fill_total, padding),
         "header": header,
         "image": plugin.image_name(version, program),
         "sha256": sha256,
         "cartridge_id": cartridge_id,
         "region": region,
-        "description": description,
+        "description": facts.get("description", ""),
         "hash": {
             "algorithm": plugin.hash_algorithm,
             "expected": verdict.get("expected", version.hash),
@@ -706,12 +645,21 @@ def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> st
         funcs = e["functions"]
         blobs = e["blobs"]
         lines = [
-            row("code", 9, int(code["exact"]), int(code["exact"]) + int(code["fuzzy"]), int(code["total"])),
-            row("data", 9, int(data["exact"]), int(data["exact"]) + int(data["fuzzy"]), int(data["total"])),
-            row("functions", 9, int(funcs["exact"]), int(funcs["exact"]) + int(funcs["fuzzy"]), int(funcs["total"])),
-            row("blobs", 9, int(blobs["decoded"]), int(blobs["decoded"]) + int(blobs["estimate"]), int(blobs["total"]))
+            row("code", LABEL, int(code["exact"]), int(code["exact"]) + int(code["fuzzy"]), int(code["total"])),
+            row("data", LABEL, int(data["exact"]), int(data["exact"]) + int(data["fuzzy"]), int(data["total"])),
+            row(
+                "functions", LABEL, int(funcs["exact"]), int(funcs["exact"]) + int(funcs["fuzzy"]), int(funcs["total"])
+            ),
+            row(
+                "blobs",
+                LABEL,
+                int(blobs["decoded"]),
+                int(blobs["decoded"]) + int(blobs["estimate"]),
+                int(blobs["total"]),
+            )
             if int(blobs["total"])
-            else f"{'blobs'.ljust(9)} N/A",
+            else f"{'blobs'.ljust(LABEL)} N/A",
+            linking_row(e),
         ]
         block.append("")
         block.append(f"| {head}{desc} SHA256 `{sha256}` |")

@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from cakeunbake.phase1.padding import ImagePadding, container_bucket
 from cakeunbake.phase1.report import render_readme
 from cakeunbake.project import Project
 from cakeunbake_n64 import plugin as n64
@@ -46,7 +47,7 @@ def cart(row: tuple[Any, ...]) -> dict[str, Any]:
         "data": {**done, "exact": data, "total": data, "packed": {"exact": 0, "total": 0}},
         "functions": {**done, "exact": funcs, "total": funcs},
         "blobs": {"decoded": blobs, "estimate": 0, "total": blobs},
-        "container": {"total": rom - code - data - blobs},
+        "container": container_bucket(rom - code - data - blobs, ImagePadding()),
         "cartridge_id": cart_id,
         "region": region,
         "description": description,

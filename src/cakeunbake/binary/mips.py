@@ -11,6 +11,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 JR_RA = 0x03E00008
+WORD = 4
+_OPCODE_SHIFT = 26
+_FUNCTION_MASK = 0x3F
+_REGISTER_JUMPS = {8, 9}
 R_MIPS_NONE = 0
 R_MIPS_32 = 2
 R_MIPS_26 = 4
@@ -83,6 +87,13 @@ def jump_target(word: int, pc: int) -> int | None:
 
 def is_call(word: int) -> bool:
     return word >> 26 == 3
+
+
+def has_delay_slot(word: int) -> bool:
+    """True for a jump or branch, which runs the word after it."""
+    if word >> _OPCODE_SHIFT == 0:
+        return word & _FUNCTION_MASK in _REGISTER_JUMPS
+    return jump_target(word, 0) is not None or branch_target(word, 0) is not None
 
 
 @dataclass(frozen=True)

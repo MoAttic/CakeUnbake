@@ -21,7 +21,7 @@ GAME = "build/us/src/game.c.o"
 PACK = "build/us/assets/pack.o"
 
 
-def elf(extra_symbols: list[synth.Sym] | None = None) -> bytes:
+def elf(extra_symbols: list[synth.Sym] | None = None, skip: str = "") -> bytes:
     return synth.build_elf(
         synth.ElfSpec(
             little=False,
@@ -34,7 +34,7 @@ def elf(extra_symbols: list[synth.Sym] | None = None) -> bytes:
             symbols=[
                 synth.Sym("PlayerUpdate", N64_CODE_BASE, 32, 1, 2, ".text"),
                 synth.Sym("PlayerHelper", N64_CODE_BASE + 0x20, 12, 0, 2, ".text"),
-                synth.Sym("NoSize", N64_CODE_BASE + 0x2C, 0, 1, 2, ".text"),
+                *([synth.Sym("NoSize", N64_CODE_BASE + 0x2C, 0, 1, 2, ".text")] if skip != "NoSize" else []),
                 synth.Sym("gTable", N64_DATA_BASE, 8, 1, 1, ".rodata"),
                 synth.Sym("gPacked", N64_DATA_BASE + 0x30, 4, 1, 1, ".rodata"),
                 synth.Sym("gZero", 0x80100000, 4, 1, 1, ".bss"),

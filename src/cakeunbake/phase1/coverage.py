@@ -19,6 +19,7 @@ from pathlib import Path
 
 from cakeunbake import tsv
 from cakeunbake.phase1.model import Symbol, Unit, read_table
+from cakeunbake.phase1.spans import merge
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, Version
@@ -199,18 +200,6 @@ def check_blobs(project: Project, plugin: ConsolePlugin, version: Version, progr
     return BlobCheck(version.name, tracked, receipt, covered, size, tuple(problems))
 
 
-def _merged(ranges: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
-    out: list[tuple[int, int]] = []
-    for a, b in sorted(ranges):
-        if b <= a:
-            continue
-        if out and a <= out[-1][1]:
-            out[-1] = (out[-1][0], max(out[-1][1], b))
-        else:
-            out.append((a, b))
-    return out
-
-
 @dataclass(frozen=True)
 class DataCoverage:
     """Phase 1 on one version: the data units next to the code units."""
@@ -255,7 +244,7 @@ def data_coverage(
     unplaced = sum(1 for s in symbols if s.kind == "data" and s.unit not in mapped_paths)
     if not (strict and program is not None):
         return DataCoverage(len(data_units), unmapped, unplaced)
-    spans = _merged([(u.start, u.end) for u in data_units if not u.path.startswith("unmapped/")])
+    spans = merge([(u.start, u.end) for u in data_units if not u.path.startswith("unmapped/")])
     total = mapped = 0
     for region in [*program.regions, *(p.region for p in program.packed)]:
         if region.code or region.size <= 0:
