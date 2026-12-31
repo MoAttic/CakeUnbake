@@ -17,10 +17,12 @@ The proof reads no dump, so it gives the same answer in every checkout.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from cakeunbake import plugin
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.reach import Reach
+from cakeunbake.guard.cflow.sources import WAY
 from cakeunbake.guard.fields import Readers, StructDef, field_note, members, struct_defs
 from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
 from cakeunbake.guard.padnames import Member, is_unread_name
@@ -30,6 +32,7 @@ from cakeunbake.project import Project
 
 UNREAD_TAG = re.compile(r"@unread\b")
 PAD_RULE = "structure.header-pad-struct"
+_WAY = re.compile(rf"{WAY}\d+")
 _ASSEMBLY = frozenset({".s", ".asm", ".vsm", ".inc"})
 
 
@@ -44,21 +47,14 @@ class _Tree:
             long_bytes = plugin.load(project.console).abi.long_bits // BYTE_BITS
         except PluginError as error:
             raise Unproven(str(error)) from error
-        files = [(path.relative_to(project.root).as_posix(), code) for path, code in read]
+        files = [(path.relative_to(project.root).as_posix(), text, code) for path, text, code in read]
         source = [one for one in files if not one[0].lower().endswith(tuple(_ASSEMBLY))]
-        self.layouts = Layouts([code for _, code in source], long_bytes)
-        program = Program(source, [one for one in files if one not in source])
+        include = [one.relative_to(project.root).as_posix() for one in project.include]
+        assembly = [(path, text) for path, text, _ in files if path.lower().endswith(tuple(_ASSEMBLY))]
+        program = Program(source, assembly, include)
+        self.layouts = Layouts([one.code for one in program.sources.files], long_bytes)
         self.reach = Reach(program, self.layouts, readers.reads)
-        self._types = program.world.types
-        self.defined: dict[str, int] = {}
-        for _, code in source:
-            for one in struct_defs(code):
-                for name in {self.core(n) for n in one.names}:
-                    self.defined[name] = self.defined.get(name, 0) + 1
-
-    def core(self, name: str) -> str:
-        """The one name of a struct, whichever of its names this is."""
-        return self._types.named(name).base
+        self.defined = Counter(name for _, _, code in source for one in struct_defs(code) for name in set(one.names))
 
 
 class Slots:
@@ -89,7 +85,7 @@ class Slots:
             for member in named or found:
                 self._prove(code, member)
         except Unproven as refusal:
-            return str(refusal)
+            return _WAY.sub("", str(refusal))
         return ""
 
     def _read(self) -> _Tree:
@@ -107,8 +103,8 @@ class Slots:
         if self._readers.reads(member.name):
             raise Unproven(f"code names {member.name}")
         owner = _owner(code, member)
-        if tree.defined.get(tree.core(owner)) != 1:
-            raise Unproven(f"the type is defined {tree.defined.get(tree.core(owner), 0)} times in the tree")
+        if tree.defined[owner] != 1:
+            raise Unproven(f"the type is defined {tree.defined[owner]} times in the tree")
         slot = next((f for f in tree.layouts.shape(owner).fields if f.name == member.name), None)
         if slot is None:
             raise Unproven("the layout of its struct does not hold the field")

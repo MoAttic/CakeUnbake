@@ -41,7 +41,9 @@ _TYPEDEF_POINTER = re.compile(r"\btypedef\b[^;{}]*?\(\s*\*\s*(\w+)\s*\)\s*\(")
 _ENUM = re.compile(r"\benum\b\s*(?P<tag>\w+)?\s*\{")
 _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(\w+)[ \t]+(.+?)[ \t]*")
 _DECLARATOR = re.compile(r"(?P<head>.*?)(?P<name>[A-Za-z_]\w*)\s*(?P<dims>(?:\[[^\]]*\]\s*)*)", re.S)
-_POINTER_FIELD = re.compile(r"\(\s*\*+\s*(?:const\s+)?(\w+)\s*(?P<dims>(?:\[[^\]]*\]\s*)*)\)\s*\(")
+_POINTER_FIELD = re.compile(r"\(\s*\*+\s*(?:const\s+)?(\w+)\s*(?P<dims>(?:\[[^\]]*\]\s*)*)\)\s*[(\[]")
+_ALIGNED = re.compile(r"__attribute__\s*\(\(\s*(?:__)?aligned(?:__)?\s*\(\s*(\d+)\s*\)\s*\)\)")
+_ATTRIBUTE = re.compile(r"__attribute__|__declspec|alignas|_Alignas|#\s*pragma\s+pack")
 _OPERATORS: dict[type[ast.operator], Callable[[int, int], int]] = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -60,8 +62,8 @@ class Field:
     """One field and the bytes it takes.
 
     `bit` is where a bitfield starts in the first of them and `width` how many bits it has. `stride` is the size of
-    one element of an array and 0 for anything else. `parts` are the fields of the struct it
-    holds by value, and `kind` is the name of that struct.
+    one element of an array and 0 for anything else. `parts` are the fields of the struct it holds by value, and `kind`
+    is the name of that struct.
     """
 
     name: str
@@ -97,7 +99,7 @@ class Layouts:
 
     def __init__(self, files: list[str], long_bytes: int) -> None:
         self._sizes = _builtin_sizes(long_bytes)
-        self._bodies: dict[str, list[tuple[bool, str]]] = {}
+        self._bodies: dict[str, list[tuple[bool, str, str]]] = {}
         self._aliases: dict[str, set[tuple[str, int, str]]] = {}
         self._enums: set[str] = set()
         self._defines: dict[str, set[str]] = {}
@@ -114,9 +116,11 @@ class Layouts:
         for d in struct_defs(code):
             opened = code.index("{", d.start)
             union = code.startswith("union", d.start)
-            body = code[opened + 1 : closing_brace(code, opened)]
+            close = closing_brace(code, opened)
+            body = code[opened + 1 : close]
+            after = code[close : code.find(";", close)]
             for name in d.names:
-                self._bodies.setdefault(name, []).append((union, body))
+                self._bodies.setdefault(name, []).append((union, body, after))
         for found in _TYPEDEF.finditer(plain):
             base = _base(found.group("base").split())
             alias = (base, found.group("stars").count("*"), found.group("dims").strip())
@@ -142,7 +146,10 @@ class Layouts:
             return known
         self._shapes[name] = None
         try:
-            found = [self._body(union, body, name) for union, body in self._bodies.get(name, [])]
+            found = [
+                _widened(self._body(union, body, name), _aligned(after)[1])
+                for union, body, after in self._bodies.get(name, [])
+            ]
             found += [self._alias(*alias) for alias in sorted(self._aliases.get(name, set()))]
             if name in self._enums:
                 found.append(Shape(4, 4))
@@ -212,10 +219,14 @@ class Layouts:
 
     def _members(self, statement: str) -> list[_Part]:
         """The fields of one declaration, each with its shape. An unnamed struct, union or bitfield has no name."""
-        if re.search(r"__attribute__|__declspec|alignas|_Alignas", statement):
-            raise Unproven("an attribute changes the layout")
         if "{" in statement:
             return self._nested(statement)
+        statement, least = _aligned(statement)
+        if least:
+            return [
+                replace(one, shape=replace(one.shape, align=max(one.shape.align, least)))
+                for one in self._members(statement)
+            ]
         pointer = _POINTER_FIELD.search(statement)
         if pointer:
             return [_Part(pointer.group(1), Shape(POINTER * self._count(pointer.group("dims")), POINTER))]
@@ -237,10 +248,10 @@ class Layouts:
         opened = statement.index("{")
         close = closing_brace(statement, opened)
         words = statement[:opened].split()
-        rest = statement[close + 1 :].strip()
+        rest, least = _aligned(statement[close + 1 :].strip())
         if "enum" in words:
             return [self._declare(piece, Shape(4, 4)) for piece in rest.split(",") if rest]
-        one = self._body("union" in words, statement[opened + 1 : close])
+        one = _widened(self._body("union" in words, statement[opened + 1 : close]), least)
         return [self._declare(piece, one) for piece in rest.split(",")] if rest else [_Part("", one)]
 
     def _part(self, piece: str, kind: str, stars: str) -> _Part:
@@ -260,6 +271,21 @@ class Layouts:
         dims = found.group("dims")
         whole = Shape(one.size * self._count(dims), one.align, one.fields, one.name)
         return _Part(found.group("name"), whole, one.size if dims else 0)
+
+
+def _aligned(text: str) -> tuple[str, int]:
+    """The text without its alignment, and the least alignment it asks for. Any other attribute is not followed."""
+    asked = [int(found.group(1)) for found in _ALIGNED.finditer(text)]
+    text = _ALIGNED.sub(" ", text)
+    if _ATTRIBUTE.search(text):
+        raise Unproven("an attribute changes the layout")
+    return text, max(asked, default=0)
+
+
+def _widened(shape: Shape, least: int) -> Shape:
+    """A struct type with an alignment of its own, which its size is a multiple of."""
+    align = max(shape.align, least)
+    return replace(shape, align=align, size=_round(shape.size, align))
 
 
 def _round(value: int, unit: int) -> int:

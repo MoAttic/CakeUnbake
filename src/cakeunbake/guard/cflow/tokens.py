@@ -1,13 +1,9 @@
-"""The tokens of stripped C code, and one text for each way its preprocessor conditionals can go."""
+"""The tokens of stripped C code."""
 
 from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-
-from cakeunbake.guard.fields import DIRECTIVE, blank
 
 _TOKEN = re.compile(
     r"""[A-Za-z_]\w*"""
@@ -15,7 +11,6 @@ _TOKEN = re.compile(
     r"""|"[^"]*"|'[^']*'"""
     r"""|->|\+\+|--|<<=|>>=|\.\.\.|[-+*/%&|^<>=!]=|&&|\|\||<<|>>|\S"""
 )
-_WORD = re.compile(r"[ \t]*#[ \t]*(\w+)")
 _CLOSES = {"(": ")", "[": "]", "{": "}"}
 
 
@@ -78,79 +73,3 @@ class Cursor:
 def tokenize(code: str) -> list[str]:
     """The tokens of code that holds no comment and no directive."""
     return [sys.intern(word) for word in _TOKEN.findall(code)]
-
-
-@dataclass
-class _Group:
-    """One `#if` group: the branch it stands in, and the choices that lead to each branch it has."""
-
-    number: int
-    branch: int = 0
-    last: bool = False
-    around: tuple[tuple[int, int], ...] = ()
-
-
-@dataclass
-class _Branches:
-    """The text of a piece of code cut at its directives, each part with the branches around it."""
-
-    parts: list[tuple[str, tuple[tuple[int, int], ...]]] = field(default_factory=list)
-    choices: set[tuple[tuple[int, int], ...]] = field(default_factory=set)
-    sizes: dict[int, int] = field(default_factory=dict)
-
-    def enter(self, group: _Group) -> tuple[tuple[int, int], ...]:
-        self.sizes[group.number] = group.branch + 1
-        path = (*group.around, (group.number, group.branch))
-        self.choices.add(path)
-        return path
-
-
-def _cut(code: str) -> _Branches:
-    out = _Branches()
-    stack: list[_Group] = []
-    path: tuple[tuple[int, int], ...] = ()
-    start = 0
-    count = 0
-    for directive in DIRECTIVE.finditer(code):
-        out.parts.append((code[start : directive.start()], path))
-        start = directive.end()
-        found = _WORD.match(directive.group(0))
-        word = found.group(1) if found else ""
-        out.parts.append((blank(directive), ()))
-        if word.startswith("if"):
-            stack.append(_Group(count, around=path))
-            count += 1
-            path = out.enter(stack[-1])
-        elif word.startswith("el") and stack:
-            stack[-1].branch += 1
-            stack[-1].last = word == "else"
-            path = out.enter(stack[-1])
-        elif word == "endif" and stack:
-            done = stack.pop()
-            path = done.around
-            if not done.last:
-                done.branch += 1
-                out.enter(done)
-    out.parts.append((code[start:], path))
-    return out
-
-
-def variants(code: str) -> Iterator[str]:
-    """The code once for each choice of its conditionals, until every branch stands in one of the texts."""
-    if "#" not in code:
-        yield code
-        return
-    cut = _cut(code)
-    open_paths = sorted(cut.choices)
-    turn = 0
-    while open_paths or not turn:
-        chosen = dict(open_paths[0]) if open_paths else {}
-        for number, size in cut.sizes.items():
-            chosen.setdefault(number, min(turn, size - 1))
-        yield "".join(t if all(chosen[g] == b for g, b in p) else _blanked(t) for t, p in cut.parts)
-        open_paths = [p for p in open_paths if any(chosen[g] != b for g, b in p)]
-        turn += 1
-
-
-def _blanked(text: str) -> str:
-    return re.sub(r"[^\n]", " ", text)

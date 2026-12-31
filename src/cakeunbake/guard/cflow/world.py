@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Protocol
 
-from cakeunbake.guard.cflow.graph import Graph
+from cakeunbake.guard.cflow.graph import GLOBAL, Graph
 from cakeunbake.guard.cflow.types import CType, TypeTable
 
 
@@ -48,7 +49,8 @@ class World:
     functions: dict[str, Signature] = field(default_factory=dict)
     signatures: dict[str, Signature] = field(default_factory=dict)
     """Each function with a body by the name its nodes carry, which holds the file of a `static` one."""
-    variables: dict[str, CType] = field(default_factory=dict)
+    variables: dict[str, list[CType]] = field(default_factory=dict)
+    """The types that files give each shared global. Two of them are two views of the same bytes."""
     bodies: set[str] = field(default_factory=set)
     direct: set[str] = field(default_factory=set)
     taken: set[str] = field(default_factory=set)
@@ -58,6 +60,30 @@ class World:
         """The function whose nodes carry this name."""
         return self.signatures.get(key) or self.functions.get(key)
 
+    def shared(self, name: str, kind: CType) -> int:
+        """The node of a global that files share, as one that has this type."""
+        known = self.variables.setdefault(name, [])
+        plain = replace(kind, steps=(-1, *kind.steps[1:])) if kind.is_array else kind
+        first = self.graph.node(GLOBAL, name)
+        if plain not in known:
+            known.append(plain)
+        place = known.index(plain)
+        if not place:
+            return self.graph.typed(first, kind)
+        node = self.graph.node(GLOBAL, name, f"as {place}")
+        if self.graph.types[node] is None:
+            self.graph.typed(node, kind)
+            self.graph.same(first, node)
+            self.graph.same(self.graph.address(first), self.graph.address(node))
+        return node
+
+
+class Names(Protocol):
+    """The globals that a file sees."""
+
+    def get(self, name: str) -> tuple[int, CType] | None:
+        """The node and type of a global, or None for a name that is none."""
+
 
 @dataclass
 class Scope:
@@ -66,5 +92,5 @@ class Scope:
     name: str
     at: str
     functions: Mapping[str, Signature]
-    variables: Mapping[str, tuple[int, CType]]
+    variables: Names
     locals: dict[str, tuple[int, CType]] = field(default_factory=dict)

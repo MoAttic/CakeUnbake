@@ -117,10 +117,8 @@ class Statements(Values):
                 self.world.functions.setdefault(one.name, Signature(one.name, one.type))
             elif not shared:
                 self._local(cursor, one)
-            elif one.name in self.scope.locals:
-                raise Unfollowed(f"{one.name} is declared again as a global")
             else:
-                self.world.variables.setdefault(one.name, one.type)
+                self.scope.locals[one.name] = (self.world.shared(one.name, one.type), one.type)
             if not cursor.accept(","):
                 break
 

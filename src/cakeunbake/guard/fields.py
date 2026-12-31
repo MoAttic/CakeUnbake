@@ -169,11 +169,11 @@ class Readers:
             self._sources()
         return self._complete
 
-    def tree(self) -> list[tuple[Path, str]] | None:
-        """Each file of the tree with its stripped code, or None while a reader may still be assembly."""
+    def tree(self) -> list[tuple[Path, str, str]] | None:
+        """Each file of the tree with its text and its stripped code, or None while a reader may still be assembly."""
         if not self._is_whole():
             return None
-        return [(p, self._stripped(p)) for p in self._sources()]
+        return [(p, text, self._stripped(p)) for p, text in self._sources().items()]
 
     def reads(self, name: str) -> bool:
         """True when code of the tree names this field outside a struct body's own declarations."""

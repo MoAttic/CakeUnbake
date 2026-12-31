@@ -70,11 +70,19 @@ def test_bitfields_pack_into_units_of_their_type(
     assert box.size == size
 
 
+def test_an_alignment_moves_a_field_and_widens_a_type() -> None:
+    box = shape("typedef struct Box { u8 a; u8 b __attribute__((aligned(8))); int (*rows)[4]; } Box;")
+    assert [(f.name, f.offset, f.size) for f in box.fields] == [("a", 0, 1), ("b", 8, 1), ("rows", 12, 4)]
+    assert (box.size, box.align) == (16, 8)
+    assert shape("struct Box { u32 a; } __attribute__((aligned(16)));").size == 16
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "typedef struct Box { u8 a[sizeof(int)]; } Box;",
-        "typedef struct Box { u8 a __attribute__((aligned(8))); } Box;",
+        "typedef struct Box { u8 a __attribute__((mode(SI))); } Box;",
+        "struct Box { u8 a; u32 b; } __attribute__((packed));",
         "typedef struct Box {\n#if VERSION\n    u8 a;\n#endif\n} Box;",
         "typedef struct Box { u8 a; } Box;\ntypedef struct Box { u16 a; } Box;",
         "typedef struct Box { u32 a : WIDTH; } Box;",

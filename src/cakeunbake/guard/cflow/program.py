@@ -3,103 +3,75 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN
+from cakeunbake.guard.cflow.sources import File, Readings, Sources
 from cakeunbake.guard.cflow.statements import Statements
-from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed, tokenize, variants
+from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed, tokenize
 from cakeunbake.guard.cflow.types import FUNCTION, NOTHING, UNKNOWN, VOID, CType, TypeReader, TypeTable
 from cakeunbake.guard.cflow.world import Scope, Signature, World
-from cakeunbake.guard.fields import DIRECTIVE
-from cakeunbake.guard.shadow import Define, expand
-from cakeunbake.guard.source import Definition, definitions, line_of
-from cakeunbake.language import is_header
+from cakeunbake.guard.source import Definition, definitions
 
-_DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<params>\([^)]*\))?(?P<body>.*)", re.S)
 _WORD = re.compile(r"[A-Za-z_]\w*")
 _LINKAGE = re.compile(r'\bextern\s*"[^"]*"\s*\{?')
 _END = frozenset({";"})
 _TYPEDEF = "typedef"
-_NO_NAMES: Mapping[str, tuple[int, CType]] = {}
 
 
 @dataclass
-class _File:
-    """One file of the tree, with its own names and what of it is still to be read."""
+class _Names:
+    """The globals and functions that one file sees: its own `static` ones, then those its includes declare."""
 
     path: str
-    code: str
-    header: bool
-    macros: dict[str, list[Define]] = field(default_factory=dict)
+    sources: Sources
+    declared: Mapping[str, Mapping[str, tuple[int, CType]]]
     functions: dict[str, Signature] = field(default_factory=dict)
-    variables: dict[str, tuple[int, CType]] = field(default_factory=dict)
-    bodies: list[Definition] = field(default_factory=list)
-    statements: list[tuple[list[str], str]] = field(default_factory=list)
+    private: dict[str, tuple[int, CType]] = field(default_factory=dict)
 
-    def at(self, offset: int) -> str:
-        return f"{self.path}:{line_of(self.code, offset)}"
+    def get(self, name: str) -> tuple[int, CType] | None:
+        """The node and type of a global. Which type it has here must be certain."""
+        among = self.declared.get(name)
+        if name in self.private or among is None:
+            return self.private.get(name)
+        nodes = dict(among.values())
+        if len(nodes) == 1:
+            return next(iter(nodes.items()))
+        found = self.sources.nearest(self.path, {path: node for path, (node, _) in among.items()})
+        if found is None:
+            raise Unfollowed(f"{name} has {len(nodes)} types and no include says which")
+        return found, nodes[found]
 
 
 class Program:
-    """The pointers of a tree. `files` is each C file with its stripped code, `assembly` each other source."""
+    """The pointers of a tree. `files` is each C file with its text and stripped code, `assembly` each other source."""
 
-    def __init__(self, files: list[tuple[str, str]], assembly: list[tuple[str, str]]) -> None:
+    def __init__(
+        self, files: list[tuple[str, str, str]], assembly: list[tuple[str, str]], include: Sequence[str] = ()
+    ) -> None:
         self.world = World(TypeTable())
         self.graph = self.world.graph
         self.lost: list[tuple[frozenset[str], str]] = []
         """The words of each piece of code that could not be followed, and where it stands."""
-        self._macros: dict[str, list[Define]] = {}
-        self._files = [_File(path, code, is_header(path)) for path, code in files]
-        for one in self._files:
-            self._read_macros(one)
-        for one in self._files:
+        self.sources = Sources(files, include)
+        self._declared: dict[str, dict[str, tuple[int, CType]]] = {}
+        self._names = {file.path: _Names(file.path, self.sources, self._declared) for file in self.sources.files}
+        for one in self.sources.files:
             self._split(one)
         self._read_types()
-        for one in self._files:
+        for one in self.sources.files:
             self._declare_functions(one)
-        for one in self._files:
+        for one in self.sources.files:
             self._declare(one)
-        for one in self._files:
+        for one in self.sources.files:
             self._read_file(one)
         self._read_assembly(assembly)
         self._close()
 
     # Text.
 
-    def _read_macros(self, file: _File) -> None:
-        for directive in DIRECTIVE.finditer(file.code):
-            found = _DEFINE.fullmatch(directive.group(0))
-            if not found:
-                continue
-            params = found.group("params")
-            names = None if params is None else tuple(p.strip() for p in params[1:-1].split(","))
-            one = Define(names, found.group("body").strip())
-            for table in (file.macros, self._macros):
-                known = table.setdefault(found.group("name"), [])
-                if one not in known:
-                    known.append(one)
-
-    def _texts(self, file: _File, code: str) -> Iterator[str]:
-        """The code with its macros expanded, once for each branch and for each meaning of a macro."""
-        branches = list(variants(code))
-        meanings = self._meanings(file, set(_WORD.findall(code)))
-        turns = max([len(branches), *(len(known) for known in meanings.values())])
-        for turn in range(turns):
-            text = branches[turn % len(branches)]
-            yield expand(text, {n: known[turn % len(known)] for n, known in meanings.items()}) if meanings else text
-
-    def _meanings(self, file: _File, words: set[str]) -> dict[str, list[Define]]:
-        """Every macro these words use, through other macros too."""
-        out: dict[str, list[Define]] = {}
-        pending = words
-        while pending:
-            found = {w: file.macros.get(w) or self._macros[w] for w in pending if w in self._macros and w not in out}
-            out |= found
-            pending = {w for known in found.values() for one in known for w in _WORD.findall(one.body)}
-        return out
-
-    def _split(self, file: _File) -> None:
+    def _split(self, file: File) -> None:
         """Set the function bodies of a file apart from its declarations."""
         code = file.code
         kept: list[str] = []
@@ -111,28 +83,23 @@ class Program:
                 start = one.end
         kept.append(code[start:])
         for part in kept:
-            written = {" ".join(s) for text in variants(_LINKAGE.sub(" ", part)) for s in self._statements(file, text)}
-            file.statements += [(s, file.path) for one in sorted(written) for s in self._expanded(file, one)]
+            for one_text in dict.fromkeys(" ".join(s) for s in self._cut(file, Readings(_LINKAGE.sub(" ", part), {}))):
+                file.statements += self._cut(file, self.sources.readings(file, one_text))
 
-    def _expanded(self, file: _File, statement: str) -> list[list[str]]:
-        """One statement with its macros expanded, once for each meaning they have."""
-        if self._macros.keys().isdisjoint(_WORD.findall(statement)):
-            return [tokenize(statement)]
-        return [s for text in self._texts(file, statement) for s in self._statements(file, text)]
-
-    def _statements(self, file: _File, text: str) -> list[list[str]]:
-        """The declarations of code outside every function."""
+    def _cut(self, file: File, readings: Readings) -> list[list[str]]:
+        """The declarations of each way to read a piece of code outside every function."""
         out: list[list[str]] = []
-        cursor = Cursor(tokenize(text))
-        while cursor.peek():
-            if cursor.peek() in (";", "}", ")", "]"):
-                cursor.take()
-                continue
+        failed: list[tuple[list[str], str]] = []
+        for reading in readings:
+            tokens = tokenize(reading.text)
             try:
-                out.append(cursor.until(_END))
-            except Unfollowed:
-                self._lose(cursor.tokens[cursor.at :], file.path, "the brackets do not close")
-                break
+                out += _statements(tokens)
+            except Unfollowed as why:
+                failed.append((tokens, str(why)))
+            else:
+                readings.follow(reading)
+        if readings.missing and failed:
+            self._lose(failed[0][0], file.path, failed[0][1])
         return out
 
     def _lose(self, tokens: list[str], at: str, why: object) -> None:
@@ -142,7 +109,7 @@ class Program:
 
     def _read_types(self) -> None:
         """Read every typedef and struct. A pass that learns a name may let the next one read more."""
-        pending = [tokens for file in self._files for tokens, _ in file.statements if _names_type(tokens)]
+        pending = [tokens for file in self.sources.files for tokens in file.statements if _names_type(tokens)]
         every = pending
         while pending:
             left = [tokens for tokens in pending if not self._read_type(tokens)]
@@ -166,11 +133,11 @@ class Program:
             return False
         return True
 
-    def _declare_functions(self, file: _File) -> None:
+    def _declare_functions(self, file: File) -> None:
         """Give each function with a body its signature, before a prototype can give it another."""
         reader = TypeReader(self.world.types)
         for one in file.bodies:
-            text = next(self._texts(file, f"{one.header_text} {one.name}({one.params})"))
+            text = next(iter(self.sources.readings(file, f"{one.header_text} {one.name}({one.params})"))).text
             private = one.static and not file.header
             key = f"{file.path}:{one.name}" if private else one.name
             try:
@@ -181,21 +148,21 @@ class Program:
             signature = Signature(key, kind)
             self.world.bodies.add(key)
             self.world.signatures[key] = signature
-            (file.functions if private else self.world.functions)[one.name] = signature
+            (self._names[file.path].functions if private else self.world.functions)[one.name] = signature
 
-    def _declare(self, file: _File) -> None:
+    def _declare(self, file: File) -> None:
         """Keep the type of each global and prototype."""
         reader = TypeReader(self.world.types)
-        for tokens, at in file.statements:
+        for tokens in file.statements:
             if tokens[0] in (_TYPEDEF, "asm", "__asm__"):
                 continue
             private = "static" in tokens and not file.header
             try:
                 self._declare_one(file, reader, tokens, private)
             except Unfollowed as why:
-                self._lose(tokens, at, why)
+                self._lose(tokens, file.path, why)
 
-    def _declare_one(self, file: _File, reader: TypeReader, tokens: list[str], private: bool) -> None:
+    def _declare_one(self, file: File, reader: TypeReader, tokens: list[str], private: bool) -> None:
         cursor = Cursor(tokens)
         base = reader.specifier(cursor)
         while cursor.peek():
@@ -204,9 +171,10 @@ class Program:
                 self.world.functions.setdefault(one.name, Signature(one.name, one.type))
             elif private:
                 node = self.graph.typed(self.graph.node(GLOBAL, one.name, file.path), one.type)
-                file.variables[one.name] = (node, one.type)
+                self._names[file.path].private[one.name] = (node, one.type)
             else:
-                self.world.variables.setdefault(one.name, one.type)
+                found = (self.world.shared(one.name, one.type), one.type)
+                self._declared.setdefault(one.name, {}).setdefault(file.path, found)
             if cursor.accept("="):
                 cursor.until(frozenset({","}))
             if cursor.peek():
@@ -214,48 +182,52 @@ class Program:
 
     # Code.
 
-    def _read_file(self, file: _File) -> None:
-        for tokens, at in file.statements:
+    def _read_file(self, file: File) -> None:
+        for tokens in file.statements:
             if "=" in tokens and tokens[0] != _TYPEDEF:
-                self._read_values(file, tokens, at)
+                self._read_values(file, tokens)
         for one in file.bodies:
             self._read_body(file, one)
 
-    def _reader(self, file: _File, name: str, at: str) -> Statements:
-        reader = Statements(self.world, Scope(name, at, file.functions, file.variables))
+    def _reader(self, file: File, name: str, at: str) -> Statements:
+        names = self._names[file.path]
+        reader = Statements(self.world, Scope(name, at, names.functions, names))
         self.world.types.typeof = lambda tokens: reader.comma(Cursor(tokens)).type
         return reader
 
-    def _read_values(self, file: _File, tokens: list[str], at: str) -> None:
+    def _read_values(self, file: File, tokens: list[str]) -> None:
         """The values a file gives its globals."""
-        reader = self._reader(file, file.path, at)
+        reader = self._reader(file, file.path, file.path)
         cursor = Cursor(tokens)
         try:
             base = reader.reader.specifier(cursor)
             while cursor.peek():
                 one = reader.reader.declarator(cursor, base)
                 if cursor.accept("="):
-                    known = file.variables.get(one.name)
-                    node = known[0] if known else self.graph.typed(self.graph.node(GLOBAL, one.name), one.type)
+                    known = self._names[file.path].private.get(one.name)
+                    node = known[0] if known else self.world.shared(one.name, one.type)
                     reader.initialize(cursor, one.type, node)
                 if cursor.peek():
                     cursor.expect(",")
         except (Unfollowed, ValueError) as why:
-            self._lose(tokens, at, why)
+            self._lose(tokens, file.path, why)
 
-    def _read_body(self, file: _File, one: Definition) -> None:
-        private = file.functions.get(one.name)
-        signature = private or self.world.functions[one.name]
+    def _read_body(self, file: File, one: Definition) -> None:
+        signature = self._names[file.path].functions.get(one.name) or self.world.functions[one.name]
         at = file.at(one.start)
-        text = file.code[one.start : one.end]
-        for turn, version in enumerate(self._texts(file, text)):
-            reader = self._reader(file, f"{file.path}:{one.name}:{turn}", at)
-            tokens = tokenize(version)
+        readings = self.sources.readings(file, file.code[one.start : one.end])
+        failed: list[tuple[list[str], str]] = []
+        for turn, reading in enumerate(readings):
+            tokens = tokenize(reading.text)
             try:
-                self._read_version(reader, tokens, signature)
+                self._read_version(self._reader(file, f"{file.path}:{one.name}:{turn}", at), tokens, signature)
             except (Unfollowed, ValueError, RecursionError) as why:
-                self._lose(tokens, at, why)
-                self._outside(signature, f"{at} cannot be followed")
+                failed.append((tokens, str(why)))
+            else:
+                readings.follow(reading)
+        if readings.missing and failed:
+            self._lose(failed[0][0], at, failed[0][1])
+            self._outside(signature, f"{at} cannot be followed")
 
     def _read_version(self, reader: Statements, tokens: list[str], signature: Signature) -> None:
         cursor = Cursor(tokens)
@@ -387,3 +359,15 @@ class Program:
 
 def _names_type(tokens: list[str]) -> bool:
     return tokens[0] == _TYPEDEF or any(t in ("struct", "union", "enum") for t in tokens)
+
+
+def _statements(tokens: list[str]) -> list[list[str]]:
+    """The declarations of code outside every function."""
+    out: list[list[str]] = []
+    cursor = Cursor(tokens)
+    while cursor.peek():
+        if cursor.peek() in (";", "}", ")", "]"):
+            cursor.take()
+        else:
+            out.append(cursor.until(_END))
+    return out

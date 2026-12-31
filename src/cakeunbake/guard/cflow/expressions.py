@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from cakeunbake.guard.cflow.graph import GLOBAL, PARAMETER, RETURN
+from cakeunbake.guard.cflow.graph import PARAMETER, RETURN
 from cakeunbake.guard.cflow.places import Places
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed
 from cakeunbake.guard.cflow.types import BYTE, FLOAT, FUNCTION, INT, NOTHING, POINTER, UNKNOWN, VOID, CType
@@ -156,9 +156,6 @@ class Expressions(Places):
             if cursor.peek() != "(":
                 self.world.taken.add(function.key)
             return Value(function.type, (self.graph.node("function", function.key),), function=function.key)
-        if name in self.world.variables:
-            kind = self.world.variables[name]
-            return self.place(self.graph.typed(self.graph.node(GLOBAL, name), kind), kind)
         if cursor.peek() == "(":
             return Value(CType(FUNCTION, (), CType(INT)), function=name)
         return Value(NOTHING)

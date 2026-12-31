@@ -7,7 +7,7 @@ import pytest
 from cakeunbake.guard.cflow.graph import Graph
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.reach import Reach
-from cakeunbake.guard.cflow.tokens import variants
+from cakeunbake.guard.cflow.sources import Readings
 from cakeunbake.guard.layout import Layouts, Unproven
 from cakeunbake.guard.source import strip
 
@@ -42,7 +42,7 @@ def judge(code: str, record: str = "Player", name: str = "unread8", assembly: st
     """Why the range is refused, or an empty string."""
     text = strip(TYPES + code)
     layouts = Layouts([text], 4)
-    program = Program([("game.c", text)], [("low.s", assembly)] if assembly else [])
+    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [])
     slot = next(f for f in layouts.shape(record).fields if f.name == name)
     named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
     try:
@@ -181,11 +181,52 @@ def test_code_that_cannot_be_followed_refuses() -> None:
     assert judge("void Run(void) { g_player.health = 1; }", assembly="la $a0, g_player")
 
 
-def test_every_branch_of_a_conditional_stands_in_one_text() -> None:
-    code = "a\n#if X\nb\n#if Y\nc\n#else\nd\n#endif\n#elif Z\ne\n#endif\nf\n"
-    texts = ["".join(text.split()) for text in variants(code)]
-    assert {"abcf", "abdf", "aef", "af"} == set(texts)
-    assert all(text.count("\n") == code.count("\n") for text in variants(code))
+def test_every_branch_is_read_the_way_a_build_takes_it() -> None:
+    code = "a\n#if defined(X)\nb\n#ifdef Y\nc\n#else\nd\n#endif\n#elif Z > 0\ne\n#endif\nf\n"
+    texts = [one.text for one in Readings(code, {})]
+    assert {"abdf", "aef", "abcf"} <= {"".join(text.split()) for text in texts}
+    assert all(text.count("\n") == code.count("\n") for text in texts)
+
+
+def test_a_way_no_build_takes_loses_nothing() -> None:
+    body = "#if defined(US)\n    if (p->health) {\n#elif defined(EU)\n    if (!p->health) {\n#endif\n"
+    body += "    p->health = 1; }\n"
+    macros = (
+        "#if defined(US)\n#define SET(p) p->health = 2\n#elif defined(EU)\n#define SET(p) ((u8 *)p)[8] = 2\n#endif\n"
+    )
+    assert judge("void Run(Player *p) {\n" + body + "}\n") == ""
+    assert "a byte cast" in judge(macros + "void Run(Player *p) { SET(p); }")
+
+
+def tree(files: dict[str, str]) -> str:
+    """Why the range of `Player` is refused in a tree of these files."""
+    texts = [(path, text, strip(text)) for path, text in {"include/game.h": TYPES, **files}.items()]
+    program = Program(texts, [], ["include"])
+    layouts = Layouts([one.code for one in program.sources.files], 4)
+    slot = next(f for f in layouts.shape("Player").fields if f.name == "unread8")
+    try:
+        Reach(program, layouts, {"health", "haunt", "level", "wins"}.__contains__).refuse("Player", slot)
+    except Unproven as why:
+        return str(why)
+    return ""
+
+
+def test_one_global_with_two_types_is_two_views() -> None:
+    main = '#include "game.h"\nPlayer *g_now;\nvoid Run(void) { g_now->health = 1; }\n'
+    ghost = '#include "game.h"\nextern Ghost *g_now;\nvoid Go(void) { g_now->haunt = 1; }\n'
+    number = '#include "game.h"\nextern s32 *g_now;\nvoid Go(void) { g_now[2] = 1; }\n'
+    assert tree({"a.c": main}) == ""
+    assert "the second view Ghost" in tree({"a.c": main, "b.c": ghost})
+    assert "a byte cast of Player" in tree({"a.c": main, "b.c": number})
+
+
+def test_a_name_means_what_the_file_includes() -> None:
+    low = "typedef struct Score { s32 level; } Score;\n#define at $1\n"
+    high = "typedef struct Score { s32 wins; s32 level; } Score;\n"
+    use = '#include "game.h"\n#include "{0}.h"\nvoid {0}(Score *s, Player *p) {{ s->{1} = 1; p->at.x = 0; }}\n'
+    files = {"include/High.h": high, "a.c": use.format("High", "wins")}
+    assert tree(files) == ""
+    assert tree(files | {"include/Low.h": low, "b.c": use.format("Low", "level").replace("p->at.x = 0;", "")}) == ""
 
 
 def test_masks_join_what_each_value_flows_to() -> None:
