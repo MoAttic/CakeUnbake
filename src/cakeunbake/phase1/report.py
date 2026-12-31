@@ -53,14 +53,12 @@ from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
 from cakeunbake.phase1.padding import container_bucket, program_padding
 from cakeunbake.phase1.spans import merge, overlap, subtract
+from cakeunbake.phase1.support import center_block, write_art
 from cakeunbake.phase1.weighted import overall, split_fill, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
 
-SUPPORT_URL = "https://itsmo.me/support"
-SUPPORT_ART = Path(__file__).parent / "support"
-SUPPORT_LIGHT, SUPPORT_DARK = "support-colophon-light.svg", "support-colophon-dark.svg"
 
 START = "<!-- progress -->"
 END = "<!-- /progress -->"
@@ -601,35 +599,6 @@ def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> st
     return "\n".join(block)
 
 
-def support_lines(art_rel: str) -> list[str]:
-    """The support art, light or dark with the reader's color scheme, linking to the support page."""
-    light, dark = f"{art_rel}/{SUPPORT_LIGHT}", f"{art_rel}/{SUPPORT_DARK}"
-    return [
-        f'  <a href="{SUPPORT_URL}">',
-        "    <picture>",
-        f'      <source media="(prefers-color-scheme: dark)" srcset="{dark}">',
-        f'      <source media="(prefers-color-scheme: light)" srcset="{light}">',
-        f'      <img src="{light}" width="340" alt="support this project">',
-        "    </picture>",
-        "  </a>",
-    ]
-
-
-def center_block(project: Project) -> str:
-    """The one centered block under the notice: the support art, then the restoration link or image if configured."""
-    link, image, alt = project.restoration_link, project.restoration_image, project.restoration_alt
-    if image and link:
-        card = [f'  <a href="{link}">', f'    <img src="{image}" width="540" alt="{alt}">', "  </a>"]
-    elif image:
-        card = [f'  <img src="{image}" width="540" alt="{alt}">']
-    elif link:
-        card = [f'  <a href="{link}">{alt or link}</a>']
-    else:
-        card = []
-    inner = [*support_lines(art_dir(project)), *(["  <br>", *card] if card else [])]
-    return "\n".join(['<p align="center">', *inner, "</p>", "", ""])
-
-
 def render_readme(project: Project, plugin: ConsolePlugin, carts: list[dict[str, Any]]) -> str:
     """The whole decomp README: title, notice, the centered block, then the three sections."""
     title = project.title
@@ -675,8 +644,7 @@ def write_reports(project: Project, plugin: ConsolePlugin, measured: list[Measur
     (project.root / "progress.json").write_text(json.dumps(progress, sort_keys=True, indent=1) + "\n", encoding="utf-8")
     art = project.root / art_rel
     art.mkdir(parents=True, exist_ok=True)
-    for name in (SUPPORT_LIGHT, SUPPORT_DARK):
-        (art / name).write_bytes((SUPPORT_ART / name).read_bytes())
+    write_art(art)
     lines = []
     for m in measured:
         version = m.cart["version"]

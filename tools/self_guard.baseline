@@ -35,7 +35,7 @@ clean.cognitive src/cakeunbake/guard/layout.py 1
 clean.cognitive src/cakeunbake/guard/lint.py 53
 clean.cognitive src/cakeunbake/guard/phase.py 12
 clean.cognitive src/cakeunbake/guard/ratchet.py 21
-clean.cognitive src/cakeunbake/guard/readme.py 14
+clean.cognitive src/cakeunbake/guard/readme.py 7
 clean.cognitive src/cakeunbake/guard/shadow.py 14
 clean.cognitive src/cakeunbake/guard/source.py 17
 clean.cognitive src/cakeunbake/guard/spec.py 51
@@ -65,7 +65,7 @@ clean.cyclomatic src/cakeunbake/guard/layout.py 1
 clean.cyclomatic src/cakeunbake/guard/lint.py 59
 clean.cyclomatic src/cakeunbake/guard/phase.py 59
 clean.cyclomatic src/cakeunbake/guard/ratchet.py 7
-clean.cyclomatic src/cakeunbake/guard/readme.py 48
+clean.cyclomatic src/cakeunbake/guard/readme.py 40
 clean.cyclomatic src/cakeunbake/guard/shadow.py 19
 clean.cyclomatic src/cakeunbake/guard/source.py 4
 clean.cyclomatic src/cakeunbake/guard/spec.py 36
@@ -84,7 +84,7 @@ clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 240
 clean.file-lines src/cakeunbake/guard/lint.py 175
 clean.file-lines src/cakeunbake/guard/spec.py 331
-clean.file-lines src/cakeunbake/phase1/report.py 292
+clean.file-lines src/cakeunbake/phase1/report.py 274
 clean.file-lines tests/test_bulletproof.py 2
 clean.file-lines tests/test_guard.py 536
 clean.file-lines tests/test_spec.py 177
