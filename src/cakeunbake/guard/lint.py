@@ -70,6 +70,8 @@ from cakeunbake.guard.cheats import (
     view_struct_hits,
 )
 from cakeunbake.guard.fields import Readers
+from cakeunbake.guard.handwritten import hand_written
+from cakeunbake.guard.hardware import without_hand_written
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
 from cakeunbake.guard.stubfile import stub_reason
 from cakeunbake.guard.tags import AUTHENTICITY_RULE, PARAM_TAG, authenticity_problems, doc_parts, docblock
@@ -238,7 +240,7 @@ def tree_cache(project: Project) -> TaintCache:
     complete = bool(maps) and all(m.is_file() and "unmapped/" not in m.read_text(encoding="utf-8") for m in maps)
     sources, missing = all_sources(project, tracked_sources(project))
     readers = Readers(sources, complete)
-    return TaintCache(readers, hardware_asm(project), Slots(project, readers, missing))
+    return TaintCache(readers, hardware_asm(project), Slots(project, readers, missing), hand_written(project))
 
 
 def is_library_path(project: Project, path: Path) -> bool:
@@ -265,28 +267,25 @@ class FileScan:
 def scan_file(
     project: Project, plugin: ConsolePlugin, rel: str, text: str, library: bool, cache: TaintCache
 ) -> FileScan:
-    """Every rule that judges this file alone, plus the macros its headers give it and the fields that no
-    code of the tree reads. The cross file header rules are left to `lint`.
-    """
+    """The rules that judge this file alone, with its headers' macros. `lint` adds the cross file header rules."""
     name = os.path.basename(rel)
     scan = FileScan()
     stem = os.path.splitext(name)[0]
     if raw_file_name(stem):
         scan.findings.append(Finding(rel, 1, "naming.raw-file", f"file name {name} is an address or decompiler label"))
-    lang = language(name)
-    if lang == "ASM":
+    if language(name) == "ASM":
         scan.findings += [Finding(rel, h.line, h.rule, h.text) for h in asm_hits(text)]
         return scan
     scheme = project.scheme
-    code = strip(text)
-    scan.code = code
+    code = scan.code = strip(text)
     scan.is_header = is_header(name)
     for prefix, pattern in PLACEHOLDERS.items():
         scan.placeholders += [(prefix, line_of(code, m.start())) for m in pattern.finditer(code)]
     scan.placeholders += [("INCLUDE_ASM", line_of(code, m.start())) for m in INCLUDE_ASM.finditer(code)]
     path = project.root / rel
     given = included_macros(project.root, path, project.include, cache) if path.is_file() else []
-    scan.findings += [Finding(rel, h.line, h.rule, h.text) for h in c_hits(text, given, cache.hardware)]
+    hits = without_hand_written(text, c_hits(text, given, cache.hardware), cache.hand_written, rel)
+    scan.findings += [Finding(rel, h.line, h.rule, h.text) for h in hits]
     scan.findings += [
         Finding(rel, h.line, h.rule, f"{h.text} is a machine generated name, name what it holds")
         for h in machine_hits(text)

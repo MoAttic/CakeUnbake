@@ -9,9 +9,10 @@ read and written, and a second instruction all stay a cheat.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 from cakeunbake.guard.fields import DIRECTIVE
-from cakeunbake.guard.source import strip
+from cakeunbake.guard.source import Definition, Hit, definitions, line_of, strip
 
 # Read in the stripped text, where the inside of every string is blank.
 _OPERAND = r'[ \t]*" *"[ \t]*\([ \t]*\w+[ \t]*\)[ \t]*'
@@ -61,3 +62,18 @@ def hardware_defines(text: str, hardware: frozenset[str]) -> list[tuple[int, int
         if count is not None and _one_instruction(raw[slice(*found.span("instruction"))], count, hardware):
             out.append(directive.span())
     return out
+
+
+def bodies(code: str, names: frozenset[str]) -> list[Definition]:
+    """The definitions with a body of the named functions in stripped code."""
+    return [d for d in definitions(code) if d.body and d.name in names]
+
+
+def without_hand_written(text: str, hits: list[Hit], listed: Mapping[str, frozenset[str]], source: str) -> list[Hit]:
+    """The hits of one source without the inline assembly inside its `[guard] hand_written` routines."""
+    names = listed.get(source, frozenset())
+    if not names:
+        return hits
+    code = strip(text)
+    spans = [(line_of(code, d.start), line_of(code, d.end)) for d in bodies(code, names)]
+    return [h for h in hits if h.rule != "cheat.inline-asm" or not any(a <= h.line <= b for a, b in spans)]

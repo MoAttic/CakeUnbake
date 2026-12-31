@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from cakeunbake.binary.sector import SECTOR, USER
-from cakeunbake.phase1 import disc, discpart
+from cakeunbake.phase1 import disc, discmodules, discpart
 from cakeunbake.phase1.disc import BLOBS, CODE, CONTAINER, DATA, DiscError, Row
 from cakeunbake.project import DiscSpec
 
@@ -36,13 +36,17 @@ def track(project: Project, plugin: ConsolePlugin, version: Version, program: Pr
     table = project.version_dir(version.name) / TABLE
     image = project.root / version.fact(DISC)
     disc_hash = version.fact("disc_hash").lower()
+    modules = project.version_dir(version.name) / discmodules.TABLE
     if image.is_file():
-        rows = _from_image(project, spec, plugin, version, disc.read_raw(image))
+        raw = disc.read_raw(image)
+        rows = _from_image(project, spec, plugin, version, raw)
         disc.check(rows, disc_hash)
         disc.write(table, rows)
+        discmodules.write(modules, plugin, plugin.programs(disc.volume_of(raw), version))
     rows = disc.read(table)
     disc.check(rows, disc_hash)
-    return replace(measured, cart=disc_cart(measured.cart, program, rows))
+    cart = discmodules.counted(modules, disc_cart(measured.cart, program, rows))
+    return replace(measured, cart=cart)
 
 
 def _from_image(project: Project, spec: DiscSpec, plugin: ConsolePlugin, version: Version, raw: bytes) -> list[Row]:

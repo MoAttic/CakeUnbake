@@ -82,7 +82,7 @@ clean.duplicate-code src/cakeunbake/language.py 5
 clean.duplicate-code src/cakeunbake/plugin.py 5
 clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 222
-clean.file-lines src/cakeunbake/guard/lint.py 175
+clean.file-lines src/cakeunbake/guard/lint.py 174
 clean.file-lines src/cakeunbake/guard/spec.py 331
 clean.file-lines src/cakeunbake/phase1/report.py 272
 clean.file-lines tests/test_guard.py 531
@@ -92,7 +92,7 @@ clean.function-lines src/cakeunbake/dig/mdebug.py 37
 clean.function-lines src/cakeunbake/dig/run.py 2
 clean.function-lines src/cakeunbake/dig/stabs.py 4
 clean.function-lines src/cakeunbake/dig/symtab.py 1
-clean.function-lines src/cakeunbake/guard/lint.py 44
+clean.function-lines src/cakeunbake/guard/lint.py 43
 clean.function-lines src/cakeunbake/guard/phase.py 79
 clean.function-lines src/cakeunbake/phase1/history.py 31
 clean.function-lines src/cakeunbake/phase1/link.py 19
@@ -103,7 +103,7 @@ clean.function-statements src/cakeunbake/cli.py 19
 clean.function-statements src/cakeunbake/dig/mdebug.py 23
 clean.function-statements src/cakeunbake/dig/proposal.py 8
 clean.function-statements src/cakeunbake/dig/stabs.py 5
-clean.function-statements src/cakeunbake/guard/lint.py 27
+clean.function-statements src/cakeunbake/guard/lint.py 26
 clean.function-statements src/cakeunbake/guard/phase.py 26
 clean.function-statements src/cakeunbake/guard/spec.py 11
 clean.function-statements src/cakeunbake/guard/wiki.py 2
@@ -312,7 +312,6 @@ ruff.D205 plugins/consoles/ps2/src/cakeunbake_ps2/__init__.py 2
 ruff.D205 src/cakeunbake/codecs/rnc.py 1
 ruff.D205 src/cakeunbake/guard/cheats.py 8
 ruff.D205 src/cakeunbake/guard/fields.py 2
-ruff.D205 src/cakeunbake/guard/lint.py 1
 ruff.D205 src/cakeunbake/guard/phase.py 1
 ruff.D205 src/cakeunbake/guard/shadow.py 2
 ruff.D205 src/cakeunbake/phase1/coverage.py 3

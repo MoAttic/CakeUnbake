@@ -13,6 +13,14 @@ ET_SCE_IOPRELEXEC = 0xFF80
 SHT_SCE_IOPMOD = 0x70000080
 """The section type of the module record."""
 EM_MIPS = 8
+WORD = 4
+JR_RA = 0x03E00008
+IMPORT_MAGIC = 0x41E00000
+"""The first word of an import table."""
+IMPORT_HEAD = 5
+HALF = 16
+LOAD_ZERO = 0x2400
+"""The upper half of `li $zero, number`, the delay slot of an import stub."""
 MODULE_RECORD = struct.Struct("<6IH")
 """The record: info address, entry, gp, text, data and bss sizes, then the version. The name follows."""
 
@@ -54,3 +62,26 @@ def parse(label: str, image: bytes) -> Module:
         raise PluginError(f"{label}: the module record holds no terminated name")
     version = MODULE_RECORD.unpack_from(record)[-1]
     return Module(name=name[:-1].decode("latin-1"), version=version, elf=elf)
+
+
+def function_count(label: str, code: bytes) -> int:
+    """The `jr $ra` words of a code section, less the stubs of its import tables.
+
+    A module has no symbol for most of its functions, so each return marks one. An import table is its magic word,
+    a link, a version and a name of 8 bytes, then one stub of `jr $ra` and `li $zero, number` for each function, and
+    two zero words.
+    """
+    if len(code) % WORD:
+        raise PluginError(f"{label}: the code is not made of words")
+    words = struct.unpack(f"<{len(code) // WORD}I", code)
+    stubs = 0
+    for start, word in enumerate(words):
+        if word != IMPORT_MAGIC:
+            continue
+        at = start + IMPORT_HEAD
+        while at + 1 < len(words) and words[at] == JR_RA and words[at + 1] >> HALF == LOAD_ZERO:
+            stubs += 1
+            at += 2
+        if words[at : at + 2] != (0, 0):
+            raise PluginError(f"{label}: the import table at byte {start * WORD} has no end")
+    return words.count(JR_RA) - stubs

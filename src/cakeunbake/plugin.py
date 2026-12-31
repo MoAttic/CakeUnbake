@@ -101,6 +101,10 @@ class ConsolePlugin:
         """Every program of a disc, the boot program first, each with its `source` file and `processor`."""
         raise PluginError(f"the {self.name} plugin reads no programs of a disc")
 
+    def function_count(self, program: Program) -> int:
+        """The functions of a program of a disc that has no judged functions."""
+        raise PluginError(f"the {self.name} plugin counts no functions of a program")
+
     def header(self, version: Version, program: Program, title: str) -> dict[str, Any]:
         """The header block of the image for the progress cart: its byte count under `bytes` and its parsed
         fields, never its bytes. `title` is the project title, for an image that names no title of its own.

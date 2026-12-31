@@ -59,6 +59,9 @@ blob_kinds = ["music"]
 - A filler claim holds only when the file repeats one unit of at most 16 bytes and no program names it. A name that matches no file is refused.
 - The weights stay 80, 12 and 8. Container weighs nothing.
 
+- A console that reads discs implements `function_count`, the functions of a program after the boot program. They count as unmatched in the functions total.
+- `cakeunbake report` writes `versions/<v>/modules.tsv` with those counts from the disc. A machine without the disc reads the tracked file, which MUST name exactly those programs.
+
 ### Files of the tree
 
 `build/<v>/disc-splits.json` maps a file to parts that tile it. A kind is `archive` or one of `blob_kinds`.

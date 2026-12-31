@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cakeunbake.guard.fields import DIRECTIVE, STRUCT_OPEN, Readers, blank, members, struct_defs
-from cakeunbake.guard.hardware import hardware_defines
+from cakeunbake.guard.hardware import hardware_defines, without_hand_written
 from cakeunbake.guard.padnames import hides_pad
 from cakeunbake.guard.shadow import Define, Source, shadowed
 from cakeunbake.guard.source import Hit, closing_brace, definitions, in_library, line_of, strip
@@ -148,9 +148,8 @@ def macro_asm_hits(text: str, included: Sequence[Macro] = (), hardware: frozense
 
 
 def c_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] = frozenset()) -> list[Hit]:
-    """Every cheat in a C or C++ file. FAKEMATCH and NON_MATCHING are read in comments too, and assembly is read
-    through the macros of the file and of the headers it includes. A macro that holds one `hardware` instruction,
-    which no compiler emits from C, is no cheat where it is defined or used.
+    """Every cheat in a C or C++ file. FAKEMATCH and NON_MATCHING count in comments, and assembly through macros.
+    A macro that holds one `hardware` instruction, which no compiler emits from C, is no cheat.
     """
     code = strip(text)
     hits = macro_asm_hits(text, included, hardware)
@@ -439,16 +438,15 @@ class HeaderFacts:
 
 @dataclass
 class TaintCache:
-    """What `clean_taints` reads once and reuses: the direct includes of each file, the tainted structs and
-    macros of each header and the finished result of each source. A cache is valid while the files on disk do not
-    change. `readers` is what the whole tree reads: without it no field is called unread. `slots` judges the
-    `@unread` fields: without it no slot is cleared.
+    """What `clean_taints` reads once and reuses: each file's direct includes, each header's tainted structs and
+    macros, each source's result. It holds while the files do not change. `readers` is what the whole tree reads:
+    without it no field is called unread. `slots` judges the `@unread` fields: without it no slot is cleared.
     """
 
     readers: Readers | None = None
     hardware: frozenset[str] = frozenset()
     slots: Slots | None = None
-
+    hand_written: dict[str, frozenset[str]] = field(default_factory=dict)
     includes: dict[tuple[Path, Path, tuple[Path, ...]], tuple[tuple[int, Path], ...]] = field(default_factory=dict)
     headers: dict[tuple[Path, tuple[Path, ...]], HeaderFacts] = field(default_factory=dict)
     sources: dict[tuple[Path, str, tuple[Path, ...]], dict[str, list[str]]] = field(default_factory=dict)
@@ -583,10 +581,12 @@ def clean_taints(
     text = path.read_text(encoding="utf-8", errors="replace")
     read = {h: _header_facts(h, roots, cache) for h in _referenced_headers(project_root, path, roots, cache)}
     facts = list(read.values())
+    known = cache or TaintCache()
+    hits = c_hits(text, [m for f in facts for m in f.macros], known.hardware)
     out = _assign(
         text,
         [
-            *c_hits(text, [m for f in facts for m in f.macros], cache.hardware if cache else frozenset()),
+            *without_hand_written(text, hits, known.hand_written, source_path),
             *machine_hits(text),
             *temp_hits(text),
             *pad_access_hits(text),

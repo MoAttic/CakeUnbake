@@ -84,7 +84,14 @@ An assembler macro named for an instruction rewrites that instruction in the com
 - A macro whose whole body is one `__asm__` statement of one listed instruction is no `cheat.inline-asm`, where it is defined or used.
 - The instruction MAY take operands, such as `mfc0 %0,$12` with `"=r"(status)`. Each operand is a parameter of the macro with one plain constraint, and the instruction MUST name every one of them.
 - A clobber, an operand that is read and written, a line break, a separator and a second instruction all stay a cheat.
-- All other inline assembly stays a cheat, and so does a listed instruction written outside such a macro.
+- All other inline assembly stays a cheat, and so does a listed instruction written outside such a macro, outside a listed hand-written routine.
+
+## Hand-written routines
+
+- `[guard] hand_written` lists routines that are hand-written assembly in the original, each as `path:function`.
+- The body of each MUST hold a comment that starts `Hand-written assembly:` and says why.
+- Inside a listed body, inline assembly is no `cheat.inline-asm`. Every other rule still judges it.
+- An entry that names no file, no function or a body without that comment stops every guard.
 
 ## Budgets
 

@@ -12,7 +12,7 @@ from typing import Any, ClassVar, override
 from cakeunbake.plugin import Abi, ConsolePlugin, Library, PluginError
 from cakeunbake.program import Program
 from cakeunbake.project import Version
-from cakeunbake_ps2 import blobs, loader
+from cakeunbake_ps2 import blobs, irx, loader
 
 SERIAL = re.compile(r"^([A-Z]{4})_(\d{3})\.(\d{2})$")
 ELF32_PHDR = 32
@@ -78,6 +78,13 @@ class Ps2Plugin(ConsolePlugin):
     @override
     def register_cli(self, subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         blobs.add_command(subparsers)
+
+    @override
+    def function_count(self, program: Program) -> int:
+        if program.processor != loader.IOP:
+            raise PluginError(f"{program.name} is no IOP module, so its functions have no count")
+        regions = program.code_regions()
+        return sum(irx.function_count(program.name, program.data[r.offset : r.offset + r.size]) for r in regions)
 
     @override
     def programs(self, dump: bytes, version: Version) -> list[Program]:

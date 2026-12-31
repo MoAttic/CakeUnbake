@@ -14,14 +14,16 @@ import synth
 from conftest import Tree, ps2_elf, run, seed_ps2_build, seed_ps2_map
 from test_ps2_programs import BOOT, build_image, build_irx
 
+from cakeunbake import tsv
 from cakeunbake.binary.iso9660 import Iso9660
 from cakeunbake.binary.sector import write_image
 from cakeunbake.guard import readme
-from cakeunbake.phase1 import disc, disccart, discpart
+from cakeunbake.phase1 import disc, disccart, discmodules, discpart
 from cakeunbake.phase1.load import load_program
 from cakeunbake.phase1.report import measure, write_reports
+from cakeunbake.plugin import PluginError
 from cakeunbake.project import DiscSpec, ProjectError, Version, load
-from cakeunbake_ps2 import loader
+from cakeunbake_ps2 import irx, loader
 from cakeunbake_ps2 import plugin as ps2
 
 SIZE = 2048
@@ -265,3 +267,36 @@ def test_a_disc_table_takes_every_key(ps2_tree: Tree) -> None:
         handle.write('\n[disc]\nmedia = "cd"\n')
     with pytest.raises(ProjectError, match="takes exactly"):
         load(ps2_tree.root)
+
+
+def test_the_report_counts_the_functions_of_the_other_programs(ps2_tree: Tree) -> None:
+    disc_tree(ps2_tree)
+    project = load(ps2_tree.root)
+    version = project.versions[0]
+    program = load_program(ps2, version)
+    alone = measure(project, ps2, version, program)
+    disccart.track(project, ps2, version, program, alone)
+    table = project.version_dir(version.name) / discmodules.TABLE
+    rows = tsv.read(table)
+    assert [row["path"] for row in rows] == ["A.IRX", "IOP.IMG/SIFCMD"]
+    (ps2_tree.root / "roms" / "disc.bin").unlink()
+    tsv.write(table, discmodules.COLUMNS, [{**row, "functions": "3"} for row in rows])
+    cart = disccart.track(project, ps2, version, program, alone).cart
+    assert cart["functions"]["total"] == alone.cart["functions"]["total"] + 6
+    tsv.write(table, discmodules.COLUMNS, rows[:1])
+    with pytest.raises(disc.DiscError, match="does not list the programs"):
+        disccart.track(project, ps2, version, program, alone)
+    table.unlink()
+    with pytest.raises(disc.DiscError, match="is not a table of"):
+        disccart.track(project, ps2, version, program, alone)
+
+
+def test_a_module_counts_its_returns_but_not_its_import_stubs() -> None:
+    stubs = [irx.JR_RA, 0x24000004, irx.JR_RA, 0x24000005, 0, 0]
+    words = [irx.JR_RA, 0, irx.IMPORT_MAGIC, 0, 0x102, 0, 0, *stubs, irx.JR_RA, 0]
+    assert irx.function_count("A.IRX", struct.pack(f"<{len(words)}I", *words)) == 2
+    with pytest.raises(PluginError, match="not made of words"):
+        irx.function_count("A.IRX", bytes(3))
+    broken = [irx.IMPORT_MAGIC, 0, 0, 0, 0, irx.JR_RA, 0x24000004, 1, 1]
+    with pytest.raises(PluginError, match="has no end"):
+        irx.function_count("A.IRX", struct.pack(f"<{len(broken)}I", *broken))
