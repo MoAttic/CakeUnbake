@@ -74,7 +74,9 @@ class Graph:
         return self._ids.get(key)
 
     def typed(self, node: int, kind: CType) -> int:
-        """The node with the type its declaration gives it."""
+        """The node with the type its declaration gives it. An array is a place for its elements, not a pointer."""
+        while kind.is_array and self.keys[node][0] != _ADDRESS:
+            kind = kind.target()
         if self.types[node] is None:
             self.types[node] = kind
         return node

@@ -33,7 +33,7 @@ _ATTRIBUTES = frozenset({"__attribute__", "__attribute", "__declspec", "_Alignas
 _TYPEOF = frozenset({"typeof", "__typeof__", "__typeof"})
 _BODIES = frozenset({"struct", "union", "enum"})
 _OPENS = _QUALIFIERS | _BODIES | _TYPEOF
-_JOINED = frozenset("char short int long signed unsigned float double".split())
+_JOINED = frozenset(re.findall(r"\w+", "char short int long signed unsigned float double"))
 """The words of C that make one type together, such as `unsigned long`."""
 _SIZE = re.compile(r"0[xX][0-9a-fA-F]+|[1-9]\d*|0")
 

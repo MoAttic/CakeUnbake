@@ -246,6 +246,15 @@ def test_masks_join_what_each_value_flows_to() -> None:
     assert graph.masks(own) == {1 | 2, 2, 2 | 4, 0}
 
 
+def test_an_array_of_numbers_that_holds_addresses_is_no_view_of_them() -> None:
+    code = "s32 g_script[3] = { (s32)&g_player, 0, 0 };\nvoid Run(void) { ((Player *)g_script[0])->health = 1; }\n"
+    assert judge(code) == ""
+    assert "a byte cast of Player" in judge(code + "void Go(void) { *(s32 *)g_script[0] = 1; }")
+    table = "Player *g_table[2] = { &g_player, 0 };\n"
+    assert judge(table + "void Run(s32 n) { g_table[n]->health = 1; }") == ""
+    assert "the second view Ghost" in judge(table + "void Run(s32 n) { ((Ghost *)g_table[n])->haunt = 1; }")
+
+
 def test_other_shapes_of_c_are_followed() -> None:
     byte = "void Run(Player *p) { u32 byte; byte = 1; p->health = (byte << 8) | byte; }\n"
     assert judge(byte) == ""
