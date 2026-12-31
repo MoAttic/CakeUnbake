@@ -1,6 +1,6 @@
 """The PlayStation 2 console plugin: the R5900 EABI, the EE GCC toolchain, the Sony SDK and the report header.
 
-The image of record is the program, not the disc, and its hash of record is SHA-256.
+The hash of record is SHA-256.
 """
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ class Ps2Plugin(ConsolePlugin):
 
     @override
     def unpack(self, dump: bytes, version: Version) -> Program:
-        return loader.load(dump, version)
+        return loader.load(dump, version)[0]
 
 
 plugin = Ps2Plugin()
