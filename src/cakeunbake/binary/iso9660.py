@@ -25,6 +25,7 @@ RECORD_EXTENT, RECORD_SIZE, RECORD_FLAGS, RECORD_NAME_LENGTH, RECORD_NAME = 2, 1
 FOLDER_FLAG, MORE_EXTENTS_FLAG = 0x02, 0x80
 SELF_AND_PARENT = (b"\x00", b"\x01")
 DEEPEST = 32
+TEXT_ENCODING = "latin-1"
 
 SYSTEM, DESCRIPTOR, PATH_TABLE, FOLDER = "system", "descriptor", "path_table", "folder"
 FILE, SLACK, GAP, TAIL = "file", "slack", "gap", "tail"
@@ -79,8 +80,8 @@ class Iso9660:
         self.primary = self.sector(PRIMARY_AT)
         if self.primary[ID_FIELD] != STANDARD_ID or self.primary[0] != PRIMARY:
             raise IsoError(f"no primary volume descriptor at sector {PRIMARY_AT}")
-        self.system_id = self.primary[SYSTEM_FIELD].decode("latin-1").strip()
-        self.volume_id = self.primary[VOLUME_FIELD].decode("latin-1").strip()
+        self.system_id = self.primary[SYSTEM_FIELD].decode(TEXT_ENCODING).strip()
+        self.volume_id = self.primary[VOLUME_FIELD].decode(TEXT_ENCODING).strip()
         root = self.primary[ROOT_FIELD]
         self.root = Entry("", _number(root, RECORD_EXTENT), _number(root, RECORD_SIZE), True)
         self.entries: list[Entry] = []
@@ -104,7 +105,7 @@ class Iso9660:
         if depth > DEEPEST:
             raise IsoError(f"folders nest deeper than {DEEPEST}")
         for name, record in self._records(folder):
-            path = prefix + name.decode("latin-1").split(";")[0]
+            path = prefix + name.decode(TEXT_ENCODING).split(";")[0]
             flags = record[RECORD_FLAGS]
             if flags & MORE_EXTENTS_FLAG:
                 raise IsoError(f"{path} lies in more than one extent")
