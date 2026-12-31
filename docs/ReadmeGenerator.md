@@ -33,7 +33,7 @@ Every byte of an image sits in one of four disjoint buckets.
 - **Data**: read only and initialized data.
 - **Blobs**: game assets inside the binary.
 - **Container**: container and linker overhead, which is executable format bytes and [alignment padding](#the-linking-row). It weighs nothing.
-  - N64: the ROM header and boot block, a gap of only `0x00` or only `0xFF` between claimed spans, and the trailing fill.
+  - N64: the ROM header and boot block, a gap of only `0x00` or only `0xFF` between claimed spans, and the trailing fill. The last run of the image counts at any length. A run right before it counts from 4,096 bytes on.
   - PS2: the ELF headers and tables, symbols, strings, `.mdebug`, `.reginfo`, fill, and every other byte outside code, data and decoded blobs.
 
 Code, data and blobs each read 0 to 100% on their own, then weigh by one of two profiles.

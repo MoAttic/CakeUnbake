@@ -31,7 +31,7 @@ from cakeunbake.phase1.model import Symbol, read_symbols, write_symbols
 from cakeunbake.phase1.padding import ImagePadding, Known, Objects, Padding, container_bucket, region_padding
 from cakeunbake.phase1.report import measure
 from cakeunbake.phase1.weighted import version_score
-from cakeunbake.plugin import ConsolePlugin
+from cakeunbake.plugin import TAIL_RUN, ConsolePlugin, tail_start
 from cakeunbake.program import Program, Region
 from cakeunbake.project import load
 from cakeunbake_n64 import plugin as n64
@@ -232,6 +232,37 @@ def test_a_linked_n64_report_counts_slack_between_objects(n64_tree: Tree, label:
     cart = json.loads((n64_tree.root / "progress.json").read_text())["carts"][0]
     assert cart["container"]["slack"] == {"code": slack, "data": 0}
     assert cart["code"]["total"] == 0x50 - slack
+    assert whole(cart)
+
+
+@pytest.mark.parametrize(
+    ("gap", "fill"),
+    [
+        (b"asset" + bytes(TAIL_RUN) + b"\xff" * 8, TAIL_RUN + 8),
+        (b"asset" + b"\xff" * TAIL_RUN + bytes(TAIL_RUN) + b"\xff" * TAIL_RUN, 3 * TAIL_RUN),
+        (b"asset" + bytes(TAIL_RUN - 1) + b"\xff" * 8, 8),
+        (b"asset" + bytes(TAIL_RUN) + b"\x01" + b"\xff" * 8, 8),
+        (b"asset" + bytes(TAIL_RUN) + b"\xff" * 8 + b"\x01", 0),
+        (b"\x01" * TAIL_RUN * 2, 0),
+        (b"asset" + bytes(3), 3),
+        (b"", 0),
+    ],
+)
+def test_only_long_uniform_runs_join_the_trailing_fill(gap: bytes, fill: int) -> None:
+    assert len(gap) - tail_start(gap) == fill
+
+
+def test_the_two_fill_runs_of_a_cartridge_tail_leave_the_blobs(n64_tree: Tree) -> None:
+    assert run_n64(n64_tree, "dig") == 0
+    seed_n64_map(n64_tree)
+    seed_n64_build(n64_tree)
+    project = load(n64_tree.root)
+    program = load_program(n64, project.versions[0])
+    tail = b"\x11" * 16 + bytes(TAIL_RUN) + b"\xff" * 32
+    program = dataclasses.replace(program, data=program.data + tail)
+    cart = measure(project, n64, project.versions[0], program).cart
+    assert cart["container"]["image"] == 0x1000 + TAIL_RUN + 32
+    assert cart["blobs"] == {"decoded": 0, "estimate": 0, "total": 16}
     assert whole(cart)
 
 

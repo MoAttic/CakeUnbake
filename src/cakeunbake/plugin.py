@@ -25,6 +25,10 @@ if TYPE_CHECKING:
     from cakeunbake.project import Toolchain, Version
 
 GROUP = "cakeunbake.consoles"
+FILLS = (b"\x00", b"\xff")
+"""The bytes a linker or a cartridge writer fills with."""
+TAIL_RUN = 0x1000
+"""The least length of a uniform run before the last one of an image that counts as trailing fill."""
 
 
 class PluginError(ValueError):
@@ -58,6 +62,22 @@ class Library:
         return any(mark in path for mark in self.path_marks)
 
 
+def tail_start(gap: bytes) -> int:
+    """Where the trailing fill of the last gap of an image starts, or its length when it ends in another byte.
+
+    The last run of 0x00 or 0xFF is fill at any length. A run before it is fill only from `TAIL_RUN` bytes on, as an
+    asset may end in a few such bytes.
+    """
+    start = len(gap)
+    least = 1
+    while gap[start - 1 : start] in FILLS:
+        run = len(gap[:start].rstrip(gap[start - 1 : start]))
+        if start - run < least:
+            break
+        start, least = run, TAIL_RUN
+    return start
+
+
 class ConsolePlugin:
     """The base every console plugin extends. Subclasses set the class fields and implement `unpack` and `header`.
 
@@ -87,16 +107,16 @@ class ConsolePlugin:
         """The spans of `unclaimed` (image bytes past the header that no code, data, compressed or decoded block
         holds) that are executable format or linker bytes. The rest are blobs.
 
-        A cartridge: a gap that holds only 0x00 or only 0xFF is alignment fill, and such a run at the end of the image
-        is trailing fill.
+        A cartridge: a gap that holds only 0x00 or only 0xFF is alignment fill, and `tail_start` finds the trailing
+        fill of the image.
         """
         out: list[tuple[int, int]] = []
         for start, end in unclaimed:
             gap = program.data[start:end]
-            if gap[:1] in (b"\x00", b"\xff") and gap.count(gap[:1]) == len(gap):
+            if gap[:1] in FILLS and gap.count(gap[:1]) == len(gap):
                 out.append((start, end))
-            elif end == len(program.data) and gap[-1:] in (b"\x00", b"\xff"):
-                out.append((start + len(gap.rstrip(gap[-1:])), end))
+            elif end == len(program.data) and tail_start(gap) < len(gap):
+                out.append((start + tail_start(gap), end))
         return out
 
     def readers(self) -> list[Reader]:

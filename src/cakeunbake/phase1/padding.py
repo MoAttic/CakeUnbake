@@ -21,11 +21,11 @@ from dataclasses import dataclass, field
 
 from cakeunbake.binary.mips import WORD, has_delay_slot, words
 from cakeunbake.phase1.spans import Spans, clip, merge, size, subtract
+from cakeunbake.plugin import FILLS
 from cakeunbake.program import Program, Region
 
 ALIGNMENT = 16
 """The largest object alignment whose fill counts. A longer hole is unmapped code or data."""
-FILLS = (b"\x00", b"\xff")
 FILE_MARKERS = frozenset({"gcc2_compiled.", "__gnu_compiled_c"})
 """The labels GCC writes at the start of each file. They name the file and no byte, so they claim nothing."""
 
