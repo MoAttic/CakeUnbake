@@ -20,6 +20,7 @@ SYSTEM_FIELD, VOLUME_FIELD = slice(8, 40), slice(40, 72)
 ROOT_FIELD = slice(156, 190)
 TABLE_SIZE_AT = 132
 LITTLE_TABLES_AT, BIG_TABLES_AT = 140, 148
+OPTIONAL_COPY = 4
 RECORD_EXTENT, RECORD_SIZE, RECORD_FLAGS, RECORD_NAME_LENGTH, RECORD_NAME = 2, 10, 25, 32, 33
 FOLDER_FLAG, MORE_EXTENTS_FLAG = 0x02, 0x80
 SELF_AND_PARENT = (b"\x00", b"\x01")
@@ -160,7 +161,7 @@ class Iso9660:
         places = [
             _number(self.primary, at + copy, order)
             for at, order in ((LITTLE_TABLES_AT, "<"), (BIG_TABLES_AT, ">"))
-            for copy in (0, 4)
+            for copy in (0, OPTIONAL_COPY)
         ]
         if not size or not places[0] or not places[2]:
             raise IsoError("the volume names no path table")

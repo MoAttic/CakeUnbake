@@ -5,7 +5,7 @@ The optional content checksum is not read, because CHD checks the CRC of the hun
 
 from __future__ import annotations
 
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from cakeunbake.binary.zstdtables import (
     Backward,
@@ -22,6 +22,10 @@ from cakeunbake.binary.zstdtables import (
 __all__ = ["ZstdError", "decompress"]
 
 MAGIC = b"\x28\xb5\x2f\xfd"
+ORDER: Literal["little"] = "little"
+BYTE = 8
+TWO_BITS = 0b11
+FIRST_OFFSETS = (1, 4, 8)
 SINGLE_SEGMENT, RESERVED_BIT, CHECKSUM_BIT = 0x20, 0x08, 0x04
 CONTENT_SHIFT = 6
 DICTIONARY_BYTES = (0, 1, 2, 4)
@@ -53,7 +57,7 @@ class Kind(NamedTuple):
 
 LITERALS = Kind(6, 36, 9, 6, "4322222222222111222222222321111 1----")
 OFFSETS = Kind(4, 32, 8, 5, "111111222111111111111111-----")
-MATCHES = Kind(2, 53, 9, 6, "14322222211111111111111111111111111111111111111-------")
+MATCHES = Kind(2, 53, 9, 6, "1432222221111111111111111111111111111111111111-------")
 
 
 def _predefined(kind: Kind) -> FseTable:
@@ -83,12 +87,12 @@ class Frame:
         self.out = bytearray()
         self.tree: HuffmanTable | None = None
         self.tables: dict[Kind, FseTable] = {}
-        self.offsets = [1, 4, 8]
+        self.offsets = list(FIRST_OFFSETS)
 
 
 def _streams(tree: HuffmanTable, data: bytes, size: int) -> bytes:
     """Literals split into four streams behind a jump table."""
-    sizes = [int.from_bytes(data[at : at + 2], "little") for at in range(0, JUMP_BYTES, 2)]
+    sizes = [int.from_bytes(data[at : at + 2], ORDER) for at in range(0, JUMP_BYTES, 2)]
     share = (size + STREAMS - 1) // STREAMS
     out = bytearray()
     at = JUMP_BYTES
@@ -100,10 +104,10 @@ def _streams(tree: HuffmanTable, data: bytes, size: int) -> bytes:
 
 def _plain_literals(block: bytes, kind: int) -> tuple[bytes, int]:
     """Raw or repeated literals, and the count of bytes the section takes."""
-    form = (block[0] >> 2) & 3
+    form = (block[0] >> 2) & TWO_BITS
     header = 1 if not form & 1 else 1 + (form >> 1) + 1
     shift = LITERAL_SHIFT - 1 if header == 1 else LITERAL_SHIFT
-    size = int.from_bytes(block[:header], "little") >> shift
+    size = int.from_bytes(block[:header], ORDER) >> shift
     if kind == RUN:
         return block[header : header + 1] * size, header + 1
     return block[header : header + size], header + size
@@ -111,12 +115,12 @@ def _plain_literals(block: bytes, kind: int) -> tuple[bytes, int]:
 
 def _literals(frame: Frame, block: bytes) -> tuple[bytes, int]:
     """The literals of a compressed block, and the count of bytes the section takes."""
-    kind = block[0] & 3
+    kind = block[0] & TWO_BITS
     if kind in (RAW, RUN):
         return _plain_literals(block, kind)
-    form = (block[0] >> 2) & 3
+    form = (block[0] >> 2) & TWO_BITS
     header, width = HEADER_SIZES[form], SIZE_WIDTHS[form]
-    value = int.from_bytes(block[:header], "little") >> LITERAL_SHIFT
+    value = int.from_bytes(block[:header], ORDER) >> LITERAL_SHIFT
     size, packed = value & ((1 << width) - 1), value >> width
     body = block[header : header + packed]
     if kind != TREELESS:
@@ -130,7 +134,7 @@ def _literals(frame: Frame, block: bytes) -> tuple[bytes, int]:
 
 def _table(frame: Frame, kind: Kind, modes: int, data: bytes) -> tuple[FseTable, int]:
     """The table of one sequence code, and the count of bytes its description takes."""
-    mode = (modes >> kind.shift) & 3
+    mode = (modes >> kind.shift) & TWO_BITS
     used = 0
     if mode == PREDEFINED:
         table = _predefined(kind)
@@ -152,8 +156,8 @@ def _sequence_count(data: bytes) -> tuple[int, int]:
     if first < LONG_COUNT:
         return first, 1
     if first < LONGEST_COUNT:
-        return ((first - LONG_COUNT) << 8) + data[1], 2
-    return int.from_bytes(data[1 : 1 + 2], "little") + LONG_COUNT_BASE, 1 + 2
+        return ((first - LONG_COUNT) << BYTE) + data[1], 2
+    return int.from_bytes(data[1 : 1 + 2], ORDER) + LONG_COUNT_BASE, 1 + 2
 
 
 def _offset(frame: Frame, value: int, literal_length: int) -> int:
@@ -187,7 +191,9 @@ def _run_sequences(frame: Frame, tables: list[FseTable], count: int, data: bytes
     states = [stream.take(table.log) for table in tables]
     used = 0
     for index in range(count):
-        literal_cell, offset_cell, match_cell = (table.cells[state] for table, state in zip(tables, states, strict=True))
+        literal_cell, offset_cell, match_cell = (
+            table.cells[state] for table, state in zip(tables, states, strict=True)
+        )
         value = (1 << offset_cell.symbol) + stream.take(offset_cell.symbol)
         match_base, match_bits = MATCH_CODES[match_cell.symbol]
         match = match_base + stream.take(match_bits)
@@ -228,9 +234,9 @@ def _header_size(data: bytes) -> int:
         raise ZstdError("no Zstandard frame")
     descriptor = data[len(MAGIC)]
     single = bool(descriptor & SINGLE_SEGMENT)
-    dictionary = DICTIONARY_BYTES[descriptor & 3]
+    dictionary = DICTIONARY_BYTES[descriptor & TWO_BITS]
     at = len(MAGIC) + 1 + (not single)
-    if descriptor & RESERVED_BIT or int.from_bytes(data[at : at + dictionary], "little"):
+    if descriptor & RESERVED_BIT or int.from_bytes(data[at : at + dictionary], ORDER):
         raise ZstdError("a frame with a dictionary or a reserved bit")
     content = CONTENT_BYTES[descriptor >> CONTENT_SHIFT] or int(single)
     return at + dictionary + content
@@ -242,8 +248,8 @@ def decompress(data: bytes, size: int) -> bytes:
     frame = Frame()
     last = False
     while not last:
-        header = int.from_bytes(data[at : at + BLOCK_HEADER], "little")
-        last, kind, length = bool(header & 1), (header >> 1) & 3, header >> BLOCK_HEADER
+        header = int.from_bytes(data[at : at + BLOCK_HEADER], ORDER)
+        last, kind, length = bool(header & 1), (header >> 1) & TWO_BITS, header >> BLOCK_HEADER
         at += BLOCK_HEADER
         stored = 1 if kind == RUN else length
         block = data[at : at + stored]

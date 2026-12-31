@@ -62,10 +62,11 @@ def test_dvd_hunks_of_every_plain_codec() -> None:
     codecs = [b"lzma", b"zlib", b"huff", b"zstd"]
     packers = [make.lzma_raw, make.deflate, make.huff, make.zstd_raw]
     hunks = [(at, packers[at](one), one) for at, one in enumerate(plain)]
-    disc = Chd(make.compressed(codecs, 2048, [*hunks, (make.NONE, plain[0], plain[0]), (make.SAME, 1)], DVD))
+    copies = [(make.SAME, 1), (make.AGAIN, 1), (make.NEXT, 2)]
+    disc = Chd(make.compressed(codecs, 2048, [*hunks, (make.NONE, plain[0], plain[0]), *copies], DVD))
     assert disc.is_dvd
-    assert [(t.kind, t.frames) for t in disc.tracks] == [("DVD", 12)]
-    assert b"".join(disc.chunks(1)) == b"".join([*plain, plain[0], plain[1]])
+    assert [(t.kind, t.frames) for t in disc.tracks] == [("DVD", 16)]
+    assert b"".join(disc.chunks(1)) == b"".join([*plain, plain[0], plain[1], plain[1], plain[2]])
 
 
 @pytest.mark.parametrize(("order", "form"), [(b"L", "<hh"), (b"B", ">hh")])

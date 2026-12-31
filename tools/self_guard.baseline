@@ -127,7 +127,6 @@ clean.magic-number plugins/consoles/n64/src/cakeunbake_n64/text.py 3
 clean.magic-number plugins/consoles/ps2/src/cakeunbake_ps2/__init__.py 1
 clean.magic-number plugins/consoles/ps2/src/cakeunbake_ps2/loader.py 1
 clean.magic-number src/cakeunbake/binary/elf.py 18
-clean.magic-number src/cakeunbake/binary/iso9660.py 20
 clean.magic-number src/cakeunbake/binary/mips.py 51
 clean.magic-number src/cakeunbake/codecs/rnc.py 49
 clean.magic-number src/cakeunbake/dig/mdebug.py 22
@@ -167,7 +166,6 @@ clean.repeated-literal plugins/consoles/n64/src/cakeunbake_n64/preprocess.py 8
 clean.repeated-literal plugins/consoles/n64/src/cakeunbake_n64/rom.py 1
 clean.repeated-literal plugins/consoles/n64/src/cakeunbake_n64/sweep.py 7
 clean.repeated-literal plugins/consoles/ps2/src/cakeunbake_ps2/__init__.py 1
-clean.repeated-literal src/cakeunbake/binary/iso9660.py 1
 clean.repeated-literal src/cakeunbake/cli.py 18
 clean.repeated-literal src/cakeunbake/dig/mdebug.py 1
 clean.repeated-literal src/cakeunbake/dig/proposal.py 11
@@ -230,7 +228,6 @@ ruff.D101 plugins/languages/asm/src/cakeunbake_asm/__init__.py 1
 ruff.D101 plugins/languages/c/src/cakeunbake_c/__init__.py 1
 ruff.D101 plugins/languages/cpp/src/cakeunbake_cpp/__init__.py 1
 ruff.D101 src/cakeunbake/binary/elf.py 4
-ruff.D101 src/cakeunbake/binary/iso9660.py 1
 ruff.D101 src/cakeunbake/binary/mips.py 1
 ruff.D101 src/cakeunbake/dig/base.py 3
 ruff.D101 src/cakeunbake/dig/header.py 1
@@ -261,7 +258,6 @@ ruff.D102 plugins/consoles/n64/src/cakeunbake_n64/elf32.py 5
 ruff.D102 plugins/consoles/n64/src/cakeunbake_n64/rom.py 3
 ruff.D102 plugins/consoles/n64/src/cakeunbake_n64/symbols.py 1
 ruff.D102 src/cakeunbake/binary/elf.py 13
-ruff.D102 src/cakeunbake/binary/iso9660.py 5
 ruff.D102 src/cakeunbake/dig/base.py 2
 ruff.D102 src/cakeunbake/dig/header.py 1
 ruff.D102 src/cakeunbake/dig/mdebug.py 1

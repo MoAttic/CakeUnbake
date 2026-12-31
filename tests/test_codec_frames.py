@@ -34,6 +34,12 @@ def test_zstd_reads_frames_of_libzstd(frame: bytes, plain: Callable[[], bytes]) 
     assert zstd.decompress(frame, len(want)) == want
 
 
+@pytest.mark.parametrize(("kind", "symbols"), [(zstd.LITERALS, 36), (zstd.OFFSETS, 29), (zstd.MATCHES, 53)])
+def test_each_predefined_table_of_zstd_fills_its_states(kind: zstd.Kind, symbols: int) -> None:
+    counts = [1 if char == "-" else int(char) for char in kind.counts.replace(" ", "")]
+    assert (len(counts), sum(counts)) == (symbols, 1 << kind.log)
+
+
 def test_zstd_reads_raw_and_repeated_blocks() -> None:
     header = zstd.MAGIC + b"\x00\x00"
     frame = header + (3 << 3).to_bytes(3, "little") + b"abc" + ((4 << 3) | 3).to_bytes(3, "little") + b"z"

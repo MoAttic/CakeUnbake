@@ -18,6 +18,7 @@ from cakeunbake.binary.sector import USER
 __all__ = ["Chd", "ChdError", "Track"]
 
 METADATA_HEADER = 16
+TAG_FIELD, LENGTH_FIELD, NEXT_FIELD = slice(0, 4), slice(5, 8), slice(8, 16)
 CD_TAGS = (b"CHT2", b"CHTR")
 DVD_TAG = b"DVD "
 DVD = "DVD"
@@ -54,18 +55,19 @@ def _metadata(stream: BinaryIO, header: Header) -> Iterator[tuple[bytes, bytes]]
         seen.add(at)
         stream.seek(at)
         entry = stream.read(METADATA_HEADER)
-        yield entry[:4], stream.read(int.from_bytes(entry[5:8], "big"))
-        at = int.from_bytes(entry[8:], "big")
+        yield entry[TAG_FIELD], stream.read(int.from_bytes(entry[LENGTH_FIELD], "big"))
+        at = int.from_bytes(entry[NEXT_FIELD], "big")
 
 
 def _cd_tracks(entries: list[bytes]) -> list[Track]:
     parsed: list[tuple[int, str, int]] = []
     for text in entries:
         found = TRACK_TEXT.match(text)
-        kind = found[2].decode("latin-1") if found else ""
-        if not found or kind not in SECTOR_SIZES:
+        number, name, frames = found.groups() if found else (b"", b"", b"")
+        kind = name.decode("latin-1")
+        if kind not in SECTOR_SIZES:
             raise ChdError(f"a track record this reader does not know: {text!r}")
-        parsed.append((int(found[1]), kind, int(found[3])))
+        parsed.append((int(number), kind, int(frames)))
     tracks: list[Track] = []
     start = 0
     for number, kind, frames in sorted(parsed):

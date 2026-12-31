@@ -15,6 +15,7 @@ from cakeunbake.binary.chdmap import ChdError
 from cakeunbake.binary.sector import SECTOR, restore_ecc
 
 SUBCODE = 96
+BYTE = 8
 FRAME = SECTOR + SUBCODE
 DICTIONARY = 1 << 26
 LZMA_FILTERS = [{"id": lzma.FILTER_LZMA1, "dict_size": DICTIONARY, "lc": 3, "lp": 0, "pb": 2}]
@@ -63,7 +64,7 @@ def _join(sectors: bytes, subcode: bytes, marks: bytes) -> bytes:
     out = bytearray()
     for frame in range(len(sectors) // SECTOR):
         sector = bytearray(sectors[frame * SECTOR : (frame + 1) * SECTOR])
-        if marks and marks[frame >> 3] >> (frame & 7) & 1:
+        if marks and marks[frame // BYTE] >> (frame % BYTE) & 1:
             restore_ecc(sector)
         out += sector + subcode[frame * SUBCODE : (frame + 1) * SUBCODE]
     return bytes(out)
@@ -72,7 +73,7 @@ def _join(sectors: bytes, subcode: bytes, marks: bytes) -> bytes:
 def _cd_packed(codec: bytes, data: bytes, hunk: int) -> bytes:
     """A CD hunk of a general codec: the parity bits, the length of the sector stream, then both streams."""
     frames = hunk // FRAME
-    marks = data[: (frames + 7) // 8]
+    marks = data[: (frames + BYTE - 1) // BYTE]
     width = SHORT_LENGTH if hunk < WIDE_HUNK else LONG_LENGTH
     body = len(marks) + width
     end = body + int.from_bytes(data[len(marks) : body], "big")

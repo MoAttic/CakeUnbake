@@ -21,6 +21,7 @@ RATE_BYTE, RATE_WORD, RATE_TENS, RATE_INVALID = 12, 13, 14, 15
 INDEPENDENT_STEREO, LEFT_SIDE, SIDE_RIGHT, MID_SIDE = 1, 8, 9, 10
 CONSTANT, VERBATIM, FIRST_FIXED, LAST_FIXED, FIRST_LPC = 0, 1, 8, 12, 32
 BYTE = 8
+BYTE_MASK = 0xFF
 CODE_BITS, TYPE_BITS, SIZE_BITS = 4, 6, 3
 PARTITION_BITS, RAW_BITS, PRECISION_BITS, SHIFT_BITS = 4, 5, 4, 5
 UTF8_FOLLOW = 6
@@ -33,7 +34,7 @@ class FlacError(ValueError):
 def _skip_number(reader: BitReader) -> None:
     """The frame or sample number, stored like a UTF-8 character."""
     first = reader.take(BYTE)
-    ones = BYTE - (first ^ 0xFF).bit_length()
+    ones = BYTE - (first ^ BYTE_MASK).bit_length()
     for _ in range(max(ones - 1, 0)):
         if reader.take(BYTE) >> UTF8_FOLLOW != CHANNELS:
             raise FlacError("a broken frame number")

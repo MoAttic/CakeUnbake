@@ -13,6 +13,7 @@ from typing import Any
 SECTOR, SUBCODE = 2352, 96
 FRAME = SECTOR + SUBCODE
 NONE, SAME = 4, 5
+AGAIN, NEXT = 9, 10
 Packer = Callable[[bytes], bytes]
 Tags = list[tuple[bytes, bytes]]
 
@@ -107,6 +108,7 @@ def _map(entries: list[tuple[int, int, int, int]], first: int) -> bytes:
     for kind, offset, length, crc in entries:
         if kind == SAME:
             bits.add(offset, 16)
+        if kind in (SAME, AGAIN, NEXT):
             continue
         if kind < NONE:
             bits.add(length, 24)
@@ -131,14 +133,17 @@ def _file(codecs: list[bytes], shape: tuple[int, int, int], body: bytes, table: 
 
 
 def compressed(codecs: list[bytes], unit: int, hunks: list[tuple[Any, ...]], tags: Tags) -> io.BytesIO:
-    """A compressed CHD. Each hunk is `(codec index, block, plain)`, `(NONE, plain)` or `(SAME, source)`."""
+    """A compressed CHD. Each hunk is `(codec index, block, plain)`, `(NONE, plain)` or `(SAME, source)`.
+
+    `(AGAIN, source)` and `(NEXT, source)` name the source the map type implies.
+    """
     body = bytearray()
     entries = []
     size = 0
     for spec in hunks:
         kind = spec[0]
-        if kind == SAME:
-            entries.append((SAME, spec[1], 0, 0))
+        if kind in (SAME, AGAIN, NEXT):
+            entries.append((kind, spec[1], 0, 0))
             continue
         block, plain = spec[1], spec[-1]
         size = len(plain)

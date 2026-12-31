@@ -6,6 +6,7 @@ from collections import Counter
 
 WINDOW_BYTES = 8
 WINDOW_BITS = 64
+BYTE = 8
 LONGEST_CODE = 32
 SMALL_CODES = 24
 SMALL_BITS = 6
@@ -32,9 +33,9 @@ class BitReader:
 
     def peek(self, bits: int) -> int:
         """The next bits, at most 57, without taking them."""
-        at = self.position >> 3
+        at = self.position // BYTE
         word = int.from_bytes(self.data[at : at + WINDOW_BYTES].ljust(WINDOW_BYTES, b"\0"), "big")
-        return (word >> (WINDOW_BITS - (self.position & 7) - bits)) & ((1 << bits) - 1)
+        return (word >> (WINDOW_BITS - (self.position % BYTE) - bits)) & ((1 << bits) - 1)
 
     def take(self, bits: int) -> int:
         """The next bits as a number."""
@@ -62,7 +63,7 @@ class BitReader:
 
     def align(self) -> None:
         """Move to the next whole byte."""
-        self.position = (self.position + 7) & ~7
+        self.position = (self.position + BYTE - 1) // BYTE * BYTE
 
     def check(self) -> None:
         """Refuse a read past the end."""

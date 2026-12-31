@@ -7,11 +7,15 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator
 from operator import itemgetter
+from typing import Literal
 
 SECTOR = 2352
 USER = 2048
 FORM2_USER = 2324
 SYNC = b"\x00" + b"\xff" * 10 + b"\x00"
+BYTE, BYTE_VALUES = 8, 256
+TOP_BIT, BYTE_MASK = 0x80, 0xFF
+ORDER: Literal["little"] = "little"
 
 MODE1, MODE2 = 1, 2
 MODE_AT = 15
@@ -41,9 +45,9 @@ class SectorError(ValueError):
 
 def _gf_tables() -> tuple[bytes, bytes]:
     """Times two in GF(256), and the inverse of times three."""
-    forward, backward = bytearray(256), bytearray(256)
-    for value in range(256):
-        doubled = ((value << 1) ^ (GF_POLYNOMIAL if value & 0x80 else 0)) & 0xFF
+    forward, backward = bytearray(BYTE_VALUES), bytearray(BYTE_VALUES)
+    for value in range(BYTE_VALUES):
+        doubled = ((value << 1) ^ (GF_POLYNOMIAL if value & TOP_BIT else 0)) & BYTE_MASK
         forward[value] = doubled
         backward[value ^ doubled] = value
     return bytes(forward), bytes(backward)
@@ -51,9 +55,9 @@ def _gf_tables() -> tuple[bytes, bytes]:
 
 def _edc_table() -> list[int]:
     out = []
-    for value in range(256):
+    for value in range(BYTE_VALUES):
         code = value
-        for _ in range(8):
+        for _ in range(BYTE):
             code = (code >> 1) ^ EDC_POLYNOMIAL if code & 1 else code >> 1
         out.append(code)
     return out
@@ -83,8 +87,8 @@ class _Parity:
 
 
 def _xor(one: bytes, other: bytes) -> bytes:
-    value = int.from_bytes(one, "little") ^ int.from_bytes(other, "little")
-    return value.to_bytes(len(one), "little")
+    value = int.from_bytes(one, ORDER) ^ int.from_bytes(other, ORDER)
+    return value.to_bytes(len(one), ORDER)
 
 
 P_PARITY = _Parity(86, 24, 2, 86)
@@ -106,8 +110,8 @@ def edc(data: bytes) -> bytes:
     """The four byte error detection code."""
     code = 0
     for byte in data:
-        code = (code >> 8) ^ EDC_TABLE[(code ^ byte) & 0xFF]
-    return code.to_bytes(EDC_BYTES, "little")
+        code = (code >> BYTE) ^ EDC_TABLE[(code ^ byte) & BYTE_MASK]
+    return code.to_bytes(EDC_BYTES, ORDER)
 
 
 def address(lba: int) -> bytes:

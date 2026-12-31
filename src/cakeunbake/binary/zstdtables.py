@@ -5,6 +5,9 @@ from __future__ import annotations
 from typing import NamedTuple
 
 WINDOW_BYTES = 8
+BYTE = 8
+SPREAD_SHIFT = 3
+NIBBLE_MASK = 0x0F
 LOG_BITS, LOG_BASE = 4, 5
 WEIGHT_LOG = 6
 WEIGHT_SYMBOLS = 12
@@ -33,9 +36,9 @@ class Backward:
     def peek(self, bits: int) -> int:
         """The next bits, with zeros below the first byte."""
         low = self.position - bits
-        at = max(low, 0) >> 3
+        at = max(low, 0) // BYTE
         word = int.from_bytes(self.data[at : at + WINDOW_BYTES], "little")
-        word = word >> (low - at * WINDOW_BYTES) if low >= 0 else word << -low
+        word = word >> (low - at * BYTE) if low >= 0 else word << -low
         return word & ((1 << bits) - 1)
 
     def take(self, bits: int) -> int:
@@ -70,7 +73,7 @@ def fse_table(counts: list[int], log: int) -> FseTable:
         if count < 0:
             symbols[high] = symbol
             high -= 1
-    step, position = (size >> 1) + (size >> 3) + REPEAT_MORE, 0
+    step, position = (size >> 1) + (size >> SPREAD_SHIFT) + REPEAT_MORE, 0
     for symbol, count in enumerate(counts):
         for _ in range(count):
             symbols[position] = symbol
@@ -140,7 +143,7 @@ def read_counts(data: bytes, symbols: int, longest_log: int) -> tuple[list[int],
         while remaining < threshold:
             width -= 1
             threshold >>= 1
-    used = (reader.position + 7) >> 3
+    used = (reader.position + BYTE - 1) // BYTE
     if remaining != 1 or len(counts) > symbols or used > len(data):
         raise ZstdError("a broken table description")
     return counts, log, used
@@ -174,7 +177,7 @@ def _coded_weights(data: bytes) -> list[int]:
 
 def _direct_weights(data: bytes, count: int) -> list[int]:
     packed = data[: (count + 1) // 2]
-    return [nibble for byte in packed for nibble in (byte >> NIBBLE, byte & 0x0F)][:count]
+    return [nibble for byte in packed for nibble in (byte >> NIBBLE, byte & NIBBLE_MASK)][:count]
 
 
 def _tree(weights: list[int]) -> HuffmanTable:
