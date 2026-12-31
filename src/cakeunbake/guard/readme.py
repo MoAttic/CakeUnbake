@@ -3,13 +3,13 @@
 Rules, each with a finding id:
 
 - readme.file: `README.md` is tracked in the root of the repository.
-- readme.badge: the file holds no Ko-fi badge or link.
+- readme.badge: the file holds no Ko-fi badge or link and no support art or support page link.
 - readme.title: line 1 is an H1 that ends in `decompilation`.
 - readme.intro: the line after the H1 is `A matching decompilation of *<title>*` with an optional ` for the <platform>`,
   where `<title>` is the title of the H1.
 - readme.notice: the game content blockquote follows the intro.
-- readme.restoration: the support art and the optional restoration card share one centered `<p align="center">` block
-  between the notice and `## Progress`. Nothing else sits there.
+- readme.restoration: only the optional restoration card, in one centered `<p align="center">` block, sits between
+  the notice and `## Progress`.
 - readme.sections: the H2 sections are exactly Progress, License and Dependencies, in that order. A Status, Setup,
   Commands or Layout section is an extra section and a finding.
 - readme.progress: `## Progress` holds the progress markers. Inside, one `<pre><code>` block opens with the `all` row,
@@ -46,7 +46,7 @@ NOTICE = re.compile(
 SECTIONS = ("Progress", "License", "Dependencies")
 PROGRESS_START, PROGRESS_END = "<!-- progress -->", "<!-- /progress -->"
 DEPENDENCIES_START, DEPENDENCIES_END = "<!-- dependencies -->", "<!-- /dependencies -->"
-KOFI_TRACE = re.compile(r"ko-{1,2}fi", re.IGNORECASE)
+BADGE_TRACE = re.compile(r"ko-{1,2}fi|support-colophon|itsmo\.me/support", re.IGNORECASE)
 TITLE = re.compile(r"# (?P<title>\S.*) decompilation")
 INTRO = re.compile(r"A matching decompilation of \*(?P<title>.+)\*(?: for the .+)?\.")
 BAR = r"\[[█▒░]{20}\]  +\d{1,3}\.\d\d%(?: \(~\d{1,3}\.\d\d%\))?"
@@ -248,8 +248,8 @@ def check(root: Path) -> list[Finding]:
     head, bodies, names = _split(text)
     out = _head_findings(head, README)
     for number, line in enumerate(text.splitlines(), 1):
-        if KOFI_TRACE.search(line):
-            out.append(Finding("readme.badge", f"{README}:{number}", "no Ko-fi badge or link"))
+        if BADGE_TRACE.search(line):
+            out.append(Finding("readme.badge", f"{README}:{number}", "no Ko-fi or support badge or link"))
         match = HEADING.fullmatch(line)
         if match and len(match.group(1)) > 2 and not _fenced(text, number):
             out.append(Finding("readme.heading", f"{README}:{number}", f"no H{len(match.group(1))} subheader"))

@@ -23,9 +23,6 @@ dev = ["pytest==9.2.0", "ruff==0.17.8", "mypy==2.5.0"]
 where = ["src"]
 include = ["cakeunbake", "cakeunbake.*"]
 
-[tool.setuptools.package-data]
-"cakeunbake.phase1.support" = ["*.svg"]
-
 [tool.setuptools.dynamic]
 version = { attr = "cakeunbake.__version__" }
 

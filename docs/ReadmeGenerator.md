@@ -5,8 +5,8 @@
 ## Layout
 
 - Title `# <title> decompilation` on line 1, the matching decompilation line, and the no game content notice.
-- One centered block. It holds the light and dark support art that links to <https://itsmo.me/support>, then the restoration link or image when one is configured. The report writes the two art files into the docs folder.
-- No Ko-fi badge or link.
+- One centered block with the restoration link or image, only when one is configured.
+- No Ko-fi badge or link, and no support art or support page link.
 - `## Progress` with the exact markers, an `all` row plus one row per version, each a [weighted score](#the-score), the optional website overview link when `map_link` is set, and one single column table per version holding its SHA256 and its code, data, functions, blobs and [linking](#the-linking-row) rows. A binary without blobs has no `blobs` row.
 - `## License` and `## Dependencies` with the dependency markers.
 
@@ -15,7 +15,7 @@
 These keys sit in the `[report]` table of `cakeunbake.toml`.
 
 - `platform`, `docs_dir`, `map_version`, `map_link` and `map_repo` shape the intro and the overview image.
-- `restoration_link`, `restoration_image` and `restoration_alt` add the restoration link or image to the centered block.
+- `restoration_link`, `restoration_image` and `restoration_alt` add the restoration link or image in the centered block.
 - `dependencies` is a list of `[name, url]` pairs.
 - `elf`, `map` and `skip_objects` make the report read the linked ELF and link map directly, see [N64 Build Passes](N64Build).
 

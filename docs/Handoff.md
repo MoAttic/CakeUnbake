@@ -55,8 +55,8 @@ A decomp repository MUST hold the one canonical `README.md` that [ReadmeGenerato
 The readme guard reads the text and names the rule, as `readme.title` or `readme.sections`.
 
 - Line 1 MUST be the H1. It MUST end in `decompilation`, and the intro line MUST name the same title.
-- The no game content notice MUST follow the intro. One centered block MAY follow it, with the support art and the restoration card.
-- The file MUST NOT hold a Ko-fi badge or link.
+- The no game content notice MUST follow the intro. One centered block MAY follow it, with the restoration card.
+- The file MUST NOT hold a Ko-fi badge or link, support art or a support page link.
 - The H2 sections MUST be Progress, License and Dependencies, in that order.
 - The file MUST NOT hold any other H2 section such as Status, Setup, Commands or Layout, and MUST NOT hold an H3.
 - Progress MUST hold the progress markers, an `all` row, one row per version, and one single column table per version.

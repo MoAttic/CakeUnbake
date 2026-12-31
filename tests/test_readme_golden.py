@@ -13,10 +13,12 @@ from cakeunbake_n64 import plugin as n64
 
 GOLDEN = (Path(__file__).parent / "golden" / "decomp-readme.golden").read_text(encoding="utf-8")
 RESTORATION = (
-    "  <br>\n"
+    '<p align="center">\n'
     '  <a href="https://github.com/example/sample-port">\n'
     '    <img src="Docs/sample-restoration-banner.png" width="540" alt="See the restoration effort: Sample Port">\n'
     "  </a>\n"
+    "</p>\n"
+    "\n"
 )
 
 # version, rom size, platform header bytes, code, data, functions, blobs, cartridge id, region, description, sha256
@@ -97,7 +99,8 @@ def test_the_readme_matches_the_golden_without_the_restoration_block() -> None:
 
 
 def test_a_restoration_image_alone_or_link_alone_is_still_centered() -> None:
+    assert "<p " not in render()
     image = render(restoration_image="Docs/b.png", restoration_alt="A")
-    assert '  </a>\n  <br>\n  <img src="Docs/b.png" width="540" alt="A">\n</p>\n\n## Progress' in image
+    assert '<p align="center">\n  <img src="Docs/b.png" width="540" alt="A">\n</p>\n\n## Progress' in image
     link = render(restoration_link="https://example.test/x", restoration_alt="X")
-    assert '  </a>\n  <br>\n  <a href="https://example.test/x">X</a>\n</p>\n\n## Progress' in link
+    assert '<p align="center">\n  <a href="https://example.test/x">X</a>\n</p>\n\n## Progress' in link

@@ -63,10 +63,15 @@ def test_a_missing_or_reworded_notice_fails(tmp_path: Path) -> None:
 
 
 def test_a_kofi_link_or_badge_fails(tmp_path: Path) -> None:
-    linked = GOLDEN.replace("https://itsmo.me/support", "https://ko-fi.com/moalawi")
+    linked = GOLDEN.replace("https://github.com/example/sample-port", "https://ko-fi.com/moalawi")
     assert rules(linked, tmp_path / "a") == ["readme.badge"]
-    shield = GOLDEN.replace('alt="support this project"', 'alt="Ko--fi"')
+    shield = GOLDEN.replace('alt="See the restoration effort: Sample Port"', 'alt="Ko--fi"')
     assert rules(shield, tmp_path / "b") == ["readme.badge"]
+
+
+@pytest.mark.parametrize("trace", ["https://itsmo.me/support", "Docs/support-colophon-light.svg"])
+def test_the_support_art_or_link_fails(tmp_path: Path, trace: str) -> None:
+    assert rules(GOLDEN.replace("https://github.com/example/sample-port", trace), tmp_path) == ["readme.badge"]
 
 
 def test_a_stray_block_between_the_notice_and_progress_fails(tmp_path: Path) -> None:

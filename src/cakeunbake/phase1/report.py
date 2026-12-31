@@ -1,5 +1,5 @@
 """The report command: progress.json, the README progress block, and in the docs folder map-<v>.json,
-report-<v>.json, overview-<v>.svg and the two support art files.
+report-<v>.json and overview-<v>.svg.
 
 Every figure is read from what the build measured (`build/<v>/functions.tsv`, `data-exact.json`, `verify.json`)
 and from the map. A function counts exact, fuzzy or unmatched as the build judged it, except that a function the
@@ -52,8 +52,8 @@ from cakeunbake.phase1.known import known_of
 from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
 from cakeunbake.phase1.padding import container_bucket, program_padding
+from cakeunbake.phase1.restoration import center_block
 from cakeunbake.phase1.spans import merge, overlap, subtract
-from cakeunbake.phase1.support import center_block, write_art
 from cakeunbake.phase1.weighted import overall, split_fill, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
@@ -643,7 +643,6 @@ def write_reports(project: Project, plugin: ConsolePlugin, measured: list[Measur
     (project.root / "progress.json").write_text(json.dumps(progress, sort_keys=True, indent=1) + "\n", encoding="utf-8")
     art = project.root / art_rel
     art.mkdir(parents=True, exist_ok=True)
-    write_art(art)
     lines = []
     for m in measured:
         version = m.cart["version"]
