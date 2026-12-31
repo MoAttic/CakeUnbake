@@ -10,6 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import pytest
 from conftest import PLAYER_C, PLAYER_H, Tree, seed_n64_build, seed_n64_map, seed_ps2_build, seed_ps2_map
 from conftest import run as run_n64
 
