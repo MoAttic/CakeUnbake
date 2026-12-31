@@ -350,7 +350,7 @@ def seed_ps2_build(tree: Tree) -> None:
     seed_build(tree, "SLUS_000.01", ps2_elf(), PS2_ROWS, [[PS2_RODATA, PS2_RODATA + 8]])
 
 
-# A shell script, for every proof starts it anew and an interpreter's start alone is a large part of a test's CPU budget.
+# A shell script, for every proof starts it anew and an interpreter's start takes much of a test's CPU budget.
 PROOF_SCRIPT = """set -eu
 mkdir -p build/us
 cp "$1" "build/us/$2"
