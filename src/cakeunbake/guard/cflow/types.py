@@ -33,7 +33,8 @@ _ATTRIBUTES = frozenset({"__attribute__", "__attribute", "__declspec", "_Alignas
 _TYPEOF = frozenset({"typeof", "__typeof__", "__typeof"})
 _BODIES = frozenset({"struct", "union", "enum"})
 _OPENS = _QUALIFIERS | _BODIES | _TYPEOF
-_JOINED = frozenset({INT, BYTE, FLOAT})
+_JOINED = frozenset("char short int long signed unsigned float double".split())
+"""The words of C that make one type together, such as `unsigned long`."""
 _SIZE = re.compile(r"0[xX][0-9a-fA-F]+|[1-9]\d*|0")
 
 
@@ -177,8 +178,10 @@ class TypeReader:
     def _builtin(self, cursor: Cursor) -> CType | None:
         """A type written as one or more words of C, such as `unsigned long`."""
         kinds: list[str] = []
-        while kind := _BUILTIN.get(cursor.peek()):
-            if kinds and kind not in _JOINED:
+        joins = True
+        while joins and (kind := _BUILTIN.get(cursor.peek())):
+            joins = cursor.peek() in _JOINED
+            if kinds and not joins:
                 break
             kinds.append(kind)
             cursor.take()

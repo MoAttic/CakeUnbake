@@ -38,17 +38,11 @@ extern void bzero(void *, u32);
 BYTES = "void Clear(void *raw) {\n    s32 i;\n    for (i = 0; i < 8; i++) ((u8 *)raw)[i] = 0;\n}\n"
 
 
-def judge(
-    code: str,
-    record: str = "Player",
-    name: str = "unread8",
-    assembly: str = "",
-    allocators: frozenset[str] = frozenset(),
-) -> str:
+def judge(code: str, record: str = "Player", name: str = "unread8", assembly: str = "") -> str:
     """Why the range is refused, or an empty string."""
     text = strip(TYPES + code)
     layouts = Layouts([text], 4)
-    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [], (), allocators)
+    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [])
     slot = next(f for f in layouts.shape(record).fields if f.name == name)
     named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
     try:
@@ -252,25 +246,14 @@ def test_masks_join_what_each_value_flows_to() -> None:
     assert graph.masks(own) == {1 | 2, 2, 2 | 4, 0}
 
 
-POOL = """
-u8 *g_pool;
-void *Make(s32 n) { u8 *p = g_pool; g_pool += n; return p; }
-void Drop(void *p) { ((s32 *)p)[-1] = 0; }
-"""
-ALLOCATORS = frozenset({"Make", "Drop"})
-
-
-def test_a_declared_allocator_gives_a_new_object_at_each_call() -> None:
-    code = POOL + "void Run(void) { Player *p = Make(60); Ghost *g = Make(16); p->health = 1; g->haunt = 1; Drop(p); }"
-    assert judge(code, allocators=ALLOCATORS) == ""
-    assert judge(code)
-
-
-def test_one_object_of_an_allocator_still_has_two_views() -> None:
-    code = POOL + "void *g_kept;\nvoid Run(void) { g_kept = Make(60); ((Player *)g_kept)->health = 1; }\n"
-    assert judge(code, allocators=ALLOCATORS) == ""
-    ghost = "void Go(void) { ((Ghost *)g_kept)->haunt = 1; }"
-    assert "the second view Ghost" in judge(code + ghost, allocators=ALLOCATORS)
+def test_other_shapes_of_c_are_followed() -> None:
+    byte = "void Run(Player *p) { u32 byte; byte = 1; p->health = (byte << 8) | byte; }\n"
+    assert judge(byte) == ""
+    section = '__attribute__((section(".text.Run"))) void Run(Player *p) {\n    '
+    assert judge(section + "p->health = 1;\n}\n") == ""
+    assert "a byte cast" in judge(section + "((u8 *)p)[8] = 1;\n}\n")
+    versions = "#if defined(EU)\nextern f32 g_table;\n#else\nextern Item g_table[];\n#endif\n"
+    assert judge(versions + "void Run(Player *p) { p->health = g_table[1].cost; }\n") == ""
 
 
 def test_a_pointer_that_only_holds_named_functions_calls_no_other() -> None:

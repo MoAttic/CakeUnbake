@@ -6,17 +6,20 @@ import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from cakeunbake.guard.cflow.calls import Calls
 from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN
 from cakeunbake.guard.cflow.sources import File, Readings, Sources
 from cakeunbake.guard.cflow.statements import Statements
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed, tokenize
-from cakeunbake.guard.cflow.types import FUNCTION, NOTHING, UNKNOWN, VOID, CType, TypeReader, TypeTable
+from cakeunbake.guard.cflow.types import FUNCTION, NOTHING, UNKNOWN, CType, TypeReader, TypeTable
 from cakeunbake.guard.cflow.world import Scope, Signature, World
+from cakeunbake.guard.fields import blank
 from cakeunbake.guard.source import Definition, definitions
 
 _WORD = re.compile(r"[A-Za-z_]\w*")
 _LINKAGE = re.compile(r'\bextern\s*"[^"]*"\s*\{?')
 _END = frozenset({";"})
+_ATTRIBUTE = re.compile(r"\b__attribute__\s*\(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\)")
 _TYPEDEF = "typedef"
 
 
@@ -26,40 +29,44 @@ class _Names:
 
     path: str
     sources: Sources
-    declared: Mapping[str, Mapping[str, tuple[int, CType]]]
+    declared: Mapping[str, Mapping[str, list[tuple[int, CType]]]]
     functions: dict[str, Signature] = field(default_factory=dict)
     private: dict[str, tuple[int, CType]] = field(default_factory=dict)
+    turn: int = 0
+    turns: int = 1
 
     def get(self, name: str) -> tuple[int, CType] | None:
-        """The node and type of a global. Which type it has here must be certain."""
+        """The node and type of a global. Which declaration a file sees must be certain.
+
+        A file may give a global one type in each version. `turn` says which of them this reading takes, and `turns`
+        how many there are.
+        """
         among = self.declared.get(name)
         if name in self.private or among is None:
             return self.private.get(name)
-        nodes = dict(among.values())
-        if len(nodes) == 1:
-            return next(iter(nodes.items()))
-        found = self.sources.nearest(self.path, {path: node for path, (node, _) in among.items()})
-        if found is None:
-            raise Unfollowed(f"{name} has {len(nodes)} types and no include says which")
-        return found, nodes[found]
+        ways = list(among.values())
+        found = 0
+        if any(way != ways[0] for way in ways):
+            nearest = self.sources.nearest(self.path, {path: n for n, path in enumerate(among)})
+            if nearest is None:
+                raise Unfollowed(f"{name} has several types and no include says which")
+            found = nearest
+        self.turns = max(self.turns, len(ways[found]))
+        return ways[found][self.turn % len(ways[found])]
 
 
 class Program:
     """The pointers of a tree. `files` is each C file with its text and stripped code, `assembly` each other source."""
 
     def __init__(
-        self,
-        files: list[tuple[str, str, str]],
-        assembly: list[tuple[str, str]],
-        include: Sequence[str] = (),
-        allocators: frozenset[str] = frozenset(),
+        self, files: list[tuple[str, str, str]], assembly: list[tuple[str, str]], include: Sequence[str] = ()
     ) -> None:
-        self.world = World(TypeTable(), allocators=allocators)
+        self.world = World(TypeTable())
         self.graph = self.world.graph
         self.lost: list[tuple[frozenset[str], str]] = []
         """The words of each piece of code that could not be followed, and where it stands."""
         self.sources = Sources(files, include)
-        self._declared: dict[str, dict[str, tuple[int, CType]]] = {}
+        self._declared: dict[str, dict[str, list[tuple[int, CType]]]] = {}
         self._names = {file.path: _Names(file.path, self.sources, self._declared) for file in self.sources.files}
         for one in self.sources.files:
             self._split(one)
@@ -77,7 +84,7 @@ class Program:
 
     def _split(self, file: File) -> None:
         """Set the function bodies of a file apart from its declarations."""
-        code = file.code
+        code = _ATTRIBUTE.sub(blank, file.code)
         kept: list[str] = []
         start = 0
         for one in definitions(code):
@@ -178,7 +185,9 @@ class Program:
                 self._names[file.path].private[one.name] = (node, one.type)
             else:
                 found = (self.world.shared(one.name, one.type), one.type)
-                self._declared.setdefault(one.name, {}).setdefault(file.path, found)
+                known = self._declared.setdefault(one.name, {}).setdefault(file.path, [])
+                if found[0] not in [node for node, _ in known]:
+                    known.append(found)
             if cursor.accept("="):
                 cursor.until(frozenset({","}))
             if cursor.peek():
@@ -195,7 +204,7 @@ class Program:
 
     def _reader(self, file: File, name: str, at: str) -> Statements:
         names = self._names[file.path]
-        reader = Statements(self.world, Scope(name, at, names.functions, names))
+        reader = Statements(self.world, Scope(name, at, names.functions, names, file.path))
         self.world.types.typeof = lambda tokens: reader.comma(Cursor(tokens)).type
         return reader
 
@@ -223,15 +232,32 @@ class Program:
         failed: list[tuple[list[str], str]] = []
         for turn, reading in enumerate(readings):
             tokens = tokenize(reading.text)
-            try:
-                self._read_version(self._reader(file, f"{file.path}:{one.name}:{turn}", at), tokens, signature)
-            except (Unfollowed, ValueError, RecursionError) as why:
-                failed.append((tokens, str(why)))
+            why = self._try_body(self._reader(file, f"{file.path}:{one.name}:{turn}", at), tokens, signature)
+            if why:
+                failed.append((tokens, why))
             else:
                 readings.follow(reading)
         if readings.missing and failed:
             self._lose(failed[0][0], at, failed[0][1])
             self._outside(signature, f"{at} cannot be followed")
+
+    def _try_body(self, reader: Statements, tokens: list[str], signature: Signature) -> str:
+        """Read one version of a body, with each type its globals may have until one fits. Gives why none does."""
+        names = self._names[reader.scope.path]
+        names.turn, names.turns = 0, 1
+        first = ""
+        while names.turn < names.turns:
+            try:
+                self._read_version(reader, tokens, signature)
+            except (Unfollowed, ValueError, RecursionError) as why:
+                first = first or str(why)
+                names.turn += 1
+                reader.scope.locals.clear()
+            else:
+                first = ""
+                break
+        names.turn = 0
+        return first
 
     def _read_version(self, reader: Statements, tokens: list[str], signature: Signature) -> None:
         cursor = Cursor(tokens)
@@ -262,7 +288,7 @@ class Program:
         self._link_unions()
         self._mark_outside()
         self.graph.settle()
-        self._link_calls()
+        Calls(self.world).link()
         self.graph.settle()
 
     def _link_unions(self) -> None:
@@ -302,70 +328,6 @@ class Program:
             self.graph.leaves(node, f"{key} has no C source here")
         elif signature is not None and place >= len(signature.type.params):
             self.graph.leaves(node, f"{key} takes more than it declares")
-
-    def _link_calls(self) -> None:
-        """Join each call through a pointer to the functions the pointer may hold."""
-        world, graph = self.world, self.graph
-        linked: set[tuple[int, str]] = set()
-        calls: dict[int, list[int]] = {}
-        for number, call in enumerate(world.indirect):
-            for node in call.callee:
-                calls.setdefault(node, []).append(number)
-        grew = True
-        while grew:
-            found = {
-                (number, key)
-                for key in world.taken
-                for node in graph.reach([graph.node("function", key)]) & calls.keys()
-                for number in calls[node]
-            }
-            grew = not found <= linked
-            for number, key in sorted(found - linked):
-                self._link(number, key)
-            linked |= found
-        reached_names = {key for _, key in linked}
-        loose = sorted(world.bodies - world.direct - reached_names)
-        for number, call in enumerate(world.indirect):
-            if not self._is_certain(call.callee):
-                self._link_loose(number, loose)
-
-    def _is_certain(self, callee: tuple[int, ...]) -> bool:
-        """True when everything a pointer may hold is a function named in the tree."""
-        graph = self.graph
-        roots = [n for n in graph.sources(callee) if not graph.back[n] or n in graph.outside]
-        return bool(roots) and all(graph.keys[n][0] == "function" for n in roots)
-
-    def _link(self, number: int, key: str) -> None:
-        call = self.world.indirect[number]
-        for place, value in enumerate(call.arguments):
-            target = self.graph.node(PARAMETER, key, str(place))
-            for node in value.nodes:
-                self.graph.flow(node, target)
-        self.graph.flow(self.graph.node(RETURN, key), call.result)
-
-    def _link_loose(self, number: int, loose: list[str]) -> None:
-        """A function that nothing in the tree calls may be what any pointer of its kind holds."""
-        call = self.world.indirect[number]
-        for place, value in enumerate(call.arguments):
-            if value.nodes:
-                shared = self._any_callee(len(call.arguments), place, loose)
-                for node in value.nodes:
-                    self.graph.flow(node, shared)
-
-    def _any_callee(self, arity: int, place: int, loose: list[str]) -> int:
-        """The place of one argument of every call through a pointer with this many arguments."""
-        shared = self.graph.node("indirect", str(arity), str(place))
-        if self.graph.types[shared] is None:
-            self.graph.typed(shared, CType(VOID, ("*",)))
-            for key in loose:
-                target = self.graph.find(PARAMETER, key, str(place))
-                if target is not None and self._arity(key) == arity:
-                    self.graph.flow(shared, target)
-        return shared
-
-    def _arity(self, key: str) -> int:
-        signature = self.world.signature(key)
-        return len(signature.type.params) if signature else -1
 
 
 def _names_type(tokens: list[str]) -> bool:

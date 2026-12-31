@@ -52,8 +52,6 @@ class World:
     variables: dict[str, list[CType]] = field(default_factory=dict)
     """The types that files give each shared global. Two of them are two views of the same bytes."""
     bodies: set[str] = field(default_factory=set)
-    allocators: frozenset[str] = frozenset()
-    """Functions that make or end an object. What one gives back is a new object at each call."""
     direct: set[str] = field(default_factory=set)
     taken: set[str] = field(default_factory=set)
     indirect: list[IndirectCall] = field(default_factory=list)
@@ -95,4 +93,5 @@ class Scope:
     at: str
     functions: Mapping[str, Signature]
     variables: Names
+    path: str
     locals: dict[str, tuple[int, CType]] = field(default_factory=dict)
