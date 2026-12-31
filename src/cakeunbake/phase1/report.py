@@ -59,7 +59,6 @@ from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
 
-
 START = "<!-- progress -->"
 END = "<!-- /progress -->"
 ROWS, CELLS = 12, 180

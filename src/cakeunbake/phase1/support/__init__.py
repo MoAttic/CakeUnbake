@@ -10,6 +10,7 @@ SUPPORT_URL = "https://itsmo.me/support"
 LIGHT, DARK = "support-colophon-light.svg", "support-colophon-dark.svg"
 
 
+# @PersistentWrite: the art files are tracked files of the tree
 def write_art(folder: Path) -> None:
     """Write the two support art files the block shows into the docs folder of a tree."""
     for name in (LIGHT, DARK):
