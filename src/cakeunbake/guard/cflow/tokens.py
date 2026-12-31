@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.fields import DIRECTIVE, blank
@@ -75,7 +77,7 @@ class Cursor:
 
 def tokenize(code: str) -> list[str]:
     """The tokens of code that holds no comment and no directive."""
-    return _TOKEN.findall(code)
+    return [sys.intern(word) for word in _TOKEN.findall(code)]
 
 
 @dataclass
@@ -133,22 +135,21 @@ def _cut(code: str) -> _Branches:
     return out
 
 
-def variants(code: str) -> list[str]:
+def variants(code: str) -> Iterator[str]:
     """The code once for each choice of its conditionals, until every branch stands in one of the texts."""
     if "#" not in code:
-        return [code]
+        yield code
+        return
     cut = _cut(code)
     open_paths = sorted(cut.choices)
-    out: list[str] = []
     turn = 0
-    while open_paths or not out:
+    while open_paths or not turn:
         chosen = dict(open_paths[0]) if open_paths else {}
         for number, size in cut.sizes.items():
             chosen.setdefault(number, min(turn, size - 1))
-        out.append("".join(t if all(chosen[g] == b for g, b in p) else _blanked(t) for t, p in cut.parts))
+        yield "".join(t if all(chosen[g] == b for g, b in p) else _blanked(t) for t, p in cut.parts)
         open_paths = [p for p in open_paths if any(chosen[g] != b for g, b in p)]
         turn += 1
-    return out
 
 
 def _blanked(text: str) -> str:

@@ -7,8 +7,9 @@ that is not C here, or when a pointer to a field near the range steps into it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import combinations
 
 from cakeunbake.guard.cflow.graph import FIELD, Steps
 from cakeunbake.guard.cflow.program import Program
@@ -21,14 +22,15 @@ _NO_RECORD = frozenset({VOID, FUNCTION, *SCALARS})
 
 @dataclass
 class Family:
-    """The places that may hold a pointer to an object of a struct.
+    """What the places that may hold a pointer to an object of a struct say of it.
 
-    `near` are those that a pointer to one flows to, and the places such a pointer comes from with all they flow to.
-    `inside` are the same for a pointer that arithmetic made, so the object starts at an offset that is not known.
+    Those are the places that a pointer to one flows to, and the places such a pointer comes from with all they flow
+    to. `refusal` is why no range of the struct can be proven, or an empty string. `views` is each other struct type
+    the object is read as, with one place that does so.
     """
 
-    near: set[int] = field(default_factory=set)
-    inside: set[int] = field(default_factory=set)
+    refusal: str = ""
+    views: dict[str, int] = field(default_factory=dict)
 
 
 class Reach:
@@ -44,7 +46,6 @@ class Reach:
             if _is_record(kind) and kind is not None:
                 self._pointers.setdefault(kind.base, []).append(node)
         self._families: dict[str, Family] = {}
-        self._forward: dict[int, set[int]] = {}
         self._join_twins()
 
     def refuse(self, record: str, slot: Field) -> None:
@@ -63,19 +64,17 @@ class Reach:
 
         A pointer that one struct type stores and another loads from the same bytes is one pointer.
         """
+        names = sorted(self._pointers)
+        own = {node: 1 << bit for bit, name in enumerate(names) for node in self._pointers[name]}
         joined: set[tuple[str, str]] = set()
-        fresh = True
+        fresh = 1
         while fresh:
-            seen = {(one, other) for one in sorted(self._pointers) for other in self._views(one) if one < other}
-            fresh = sum(self._join(*pair) for pair in sorted(seen - joined)) > 0
-            joined |= seen
-            if fresh:
-                self._families.clear()
-                self._forward.clear()
-
-    def _views(self, record: str) -> set[str]:
-        kinds = [self._graph.types[node] for node in self._family(record).near]
-        return {kind.base for kind in kinds if kind is not None and _is_record(kind)}
+            fresh = 0
+            for mask in sorted(self._graph.masks(own)):
+                kinds = [name for bit, name in enumerate(names) if mask >> bit & 1] if mask & (mask - 1) else []
+                for pair in set(combinations(kinds, 2)) - joined:
+                    joined.add(pair)
+                    fresh += self._join(*pair)
 
     def _join(self, one: str, other: str) -> bool:
         grew = False
@@ -89,30 +88,23 @@ class Reach:
 
     def _family(self, record: str) -> Family:
         if record not in self._families:
-            carved = self._graph.carved
-            sources, made = self._before(self._pointers.get(record, []))
+            graph = self._graph
+            sources = graph.sources(self._pointers.get(record, []))
+            found = self._families[record] = Family()
             inside: set[int] = set()
-            while bases := {base for node in made for base in carved[node]} - inside:
-                further, made = self._before(bases)
-                inside |= further
-            near = {node for one in sources for node in self._reached(one)}
-            self._families[record] = Family(near, {node for one in inside for node in self._reached(one)})
+            made = sources
+            while bases := {base for node in made & graph.carved.keys() for base in graph.carved[node]} - inside:
+                made = graph.sources(bases)
+                inside |= made
+            for node in sorted(graph.reach(sources)):
+                found.refusal = found.refusal or self._bytes(node, record) or self._view(node, record, found)
+            for node in sorted(graph.reach(inside)) if not found.refusal else ():
+                kind = graph.types[node]
+                if kind is not None and _is_record(kind) and kind.base != record:
+                    where = self._where(node)
+                    found.refusal = f"{record} lies inside {kind.base} at an offset that is not known: {where}"
+                    break
         return self._families[record]
-
-    def _reached(self, node: int) -> set[int]:
-        if node not in self._forward:
-            self._forward[node] = self._graph.reach(node)
-        return self._forward[node]
-
-    def _before(self, nodes: Iterable[int]) -> tuple[set[int], set[int]]:
-        """Every place that these pointers may come from, and those among them that arithmetic made."""
-        seen = set(nodes)
-        pending = list(seen)
-        while pending:
-            fresh = self._graph.back[pending.pop()] - seen
-            seen |= fresh
-            pending += fresh
-        return seen, seen & self._graph.carved.keys()
 
     def _where(self, node: int) -> str:
         return self._graph.where.get(node) or " ".join(p for p in self._graph.keys[node] if p not in "*&")
@@ -123,13 +115,10 @@ class Reach:
         self._refuse_lost(record)
         self._refuse_overlap(record, spans, f"{record} has ")
         family = self._family(record)
-        for node in sorted(family.near):
-            self._refuse_bytes(node, record)
-            self._refuse_view(node, record, spans)
-        for node in sorted(family.inside):
-            kind = self._graph.types[node]
-            if kind is not None and _is_record(kind) and kind.base != record:
-                raise Unproven(f"{record} lies inside {kind.base} at an offset that is not known: {self._where(node)}")
+        if family.refusal:
+            raise Unproven(family.refusal)
+        for base, node in family.views.items():
+            self._refuse_overlap(base, spans, f"the second view {base} at {self._where(node)} has ")
         places = self._records.places(record)
         for place in places:
             self._refuse_steps(record, place, spans, places)
@@ -139,31 +128,30 @@ class Reach:
         if where is not None:
             raise Unproven(f"code that names {record} cannot be followed: {where}")
 
-    def _refuse_bytes(self, node: int, record: str) -> None:
-        """Refuse a pointer to the object that code reads as bytes or numbers, or that leaves the C of the tree."""
+    def _bytes(self, node: int, record: str) -> str:
+        """Why code reads the object as bytes or numbers here, or takes it out of the C of the tree."""
         graph = self._graph
         if node in graph.outside:
-            raise Unproven(f"a pointer to {record} leaves the C code: {graph.outside[node]}")
+            return f"a pointer to {record} leaves the C code: {graph.outside[node]}"
         kind = graph.types[node]
         if _is_record(kind):
-            return
+            return ""
         if node in graph.raw:
-            raise Unproven(f"arithmetic on a pointer to {record} stands at {graph.raw[node]}")
+            return f"arithmetic on a pointer to {record} stands at {graph.raw[node]}"
         if kind is None or kind.is_carrier or not kind.points:
-            return
-        if kind.base != FUNCTION:
-            raise Unproven(f"a byte cast of {record} stands at {self._where(node)}")
+            return ""
+        return f"a byte cast of {record} stands at {self._where(node)}" if kind.base != FUNCTION else ""
 
-    def _refuse_view(self, node: int, record: str, spans: list[Span]) -> None:
-        """Refuse another struct type that the same bytes are read as."""
+    def _view(self, node: int, record: str, family: Family) -> str:
+        """Keep another struct type that the object is read as. One that steps can reach anything."""
         kind = self._graph.types[node]
         if kind is None or not _is_record(kind) or kind.base == record:
-            return
-        text = f"the second view {kind.base} at {self._where(node)} "
+            return ""
+        family.views.setdefault(kind.base, node)
         steps = self._graph.steps.get(node, Steps())
         if steps.unknown or steps.low or steps.high:
-            raise Unproven(text + f"steps over {record}")
-        self._refuse_overlap(kind.base, spans, text + "has ")
+            return f"the second view {kind.base} at {self._where(node)} steps over {record}"
+        return ""
 
     def _refuse_overlap(self, record: str, spans: list[Span], text: str) -> None:
         """Refuse a field that code names and that shares a bit with one of the ranges."""
@@ -182,7 +170,7 @@ class Reach:
         apart = [span for span in spans if not span.meets(place.span)]
         sides = {beside(place, span, places) for span in apart}
         name = f"{record}.{place.name}"
-        for node in sorted(self._reached(start)) if apart else ():
+        for node in sorted(self._graph.reach([start])) if apart else ():
             self._refuse_index(node, place, apart, sides)
             self._refuse_loose(node, place, sides, name)
             kind = self._graph.types[node]

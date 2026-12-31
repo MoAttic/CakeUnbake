@@ -82,7 +82,7 @@ class Program:
 
     def _texts(self, file: _File, code: str) -> Iterator[str]:
         """The code with its macros expanded, once for each branch and for each meaning of a macro."""
-        branches = variants(code)
+        branches = list(variants(code))
         meanings = self._meanings(file, set(_WORD.findall(code)))
         turns = max([len(branches), *(len(known) for known in meanings.values())])
         for turn in range(turns):
@@ -111,21 +111,29 @@ class Program:
                 start = one.end
         kept.append(code[start:])
         for part in kept:
-            for text in self._texts(file, _LINKAGE.sub(" ", part)):
-                self._statements(file, text)
+            written = {" ".join(s) for text in variants(_LINKAGE.sub(" ", part)) for s in self._statements(file, text)}
+            file.statements += [(s, file.path) for one in sorted(written) for s in self._expanded(file, one)]
 
-    def _statements(self, file: _File, text: str) -> None:
+    def _expanded(self, file: _File, statement: str) -> list[list[str]]:
+        """One statement with its macros expanded, once for each meaning they have."""
+        if self._macros.keys().isdisjoint(_WORD.findall(statement)):
+            return [tokenize(statement)]
+        return [s for text in self._texts(file, statement) for s in self._statements(file, text)]
+
+    def _statements(self, file: _File, text: str) -> list[list[str]]:
+        """The declarations of code outside every function."""
+        out: list[list[str]] = []
         cursor = Cursor(tokenize(text))
-        at = file.path
         while cursor.peek():
             if cursor.peek() in (";", "}", ")", "]"):
                 cursor.take()
                 continue
             try:
-                file.statements.append((cursor.until(_END), at))
+                out.append(cursor.until(_END))
             except Unfollowed:
-                self._lose(cursor.tokens[cursor.at :], at, "the brackets do not close")
-                return
+                self._lose(cursor.tokens[cursor.at :], file.path, "the brackets do not close")
+                break
+        return out
 
     def _lose(self, tokens: list[str], at: str, why: object) -> None:
         self.lost.append((frozenset(t for t in tokens if t.isidentifier()), f"{at}: {why}"))
@@ -323,16 +331,22 @@ class Program:
         """Join each call through a pointer to the functions the pointer may hold."""
         world, graph = self.world, self.graph
         linked: set[tuple[int, str]] = set()
+        calls: dict[int, list[int]] = {}
+        for number, call in enumerate(world.indirect):
+            for node in call.callee:
+                calls.setdefault(node, []).append(number)
         grew = True
         while grew:
-            grew = False
-            for key in sorted(world.taken):
-                reached = graph.reach(graph.node("function", key))
-                for number, call in enumerate(world.indirect):
-                    if (number, key) not in linked and not reached.isdisjoint(call.callee):
-                        linked.add((number, key))
-                        self._link(number, key)
-                        grew = True
+            found = {
+                (number, key)
+                for key in world.taken
+                for node in graph.reach([graph.node("function", key)]) & calls.keys()
+                for number in calls[node]
+            }
+            grew = not found <= linked
+            for number, key in sorted(found - linked):
+                self._link(number, key)
+            linked |= found
         reached_names = {key for _, key in linked}
         loose = sorted(world.bodies - world.direct - reached_names)
         for number in range(len(world.indirect)):

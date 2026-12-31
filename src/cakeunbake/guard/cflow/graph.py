@@ -9,7 +9,7 @@ never fewer.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.cflow.types import CType
@@ -150,15 +150,29 @@ class Graph:
                 pending.append(other)
                 pending += [n for n in (held, shared) if self._has_content(n)]
 
-    def reach(self, start: int) -> set[int]:
-        """Every node that the value of one may be copied to."""
-        seen = {start}
-        pending = [start]
-        while pending:
-            fresh = self.out[pending.pop()] - seen
-            seen |= fresh
-            pending += fresh
-        return seen
+    def reach(self, starts: Iterable[int]) -> set[int]:
+        """Every node that the values of these may be copied to, with the nodes themselves."""
+        return _closure(self.out, starts)
+
+    def sources(self, ends: Iterable[int]) -> set[int]:
+        """Every node whose value may be copied to one of these, with the nodes themselves."""
+        return _closure(self.back, ends)
+
+    def masks(self, own: dict[int, int]) -> set[int]:
+        """For the nodes together: each set of marks that the places one value flows to have, as the bits of a number.
+
+        `own` gives the marks of a node. Nodes in a cycle hold the same values, so each cycle is worked out once.
+        """
+        done: dict[int, int] = {}
+        for cycle in _cycles(self.out):
+            inside = set(cycle)
+            mask = 0
+            for node in cycle:
+                mask |= own.get(node, 0)
+                for other in self.out[node] - inside:
+                    mask |= done[other]
+            done.update(dict.fromkeys(cycle, mask))
+        return set(done.values())
 
     def _has_content(self, node: int) -> bool:
         key = self.keys[node]
@@ -168,3 +182,49 @@ class Graph:
         """True for a pointer to a record: what it holds is followed field by field."""
         kind = self.types[node]
         return kind is not None and kind.points and kind.target().is_record
+
+
+def _closure(edges: list[set[int]], starts: Iterable[int]) -> set[int]:
+    seen = set(starts)
+    pending = list(seen)
+    while pending:
+        fresh = edges[pending.pop()] - seen
+        seen |= fresh
+        pending += fresh
+    return seen
+
+
+def _cycles(edges: list[set[int]]) -> Iterator[list[int]]:
+    """The strongly connected parts of a graph, each after every part it leads to (Tarjan)."""
+    order: dict[int, int] = {}
+    low: dict[int, int] = {}
+    stack: list[int] = []
+    waiting: set[int] = set()
+    for root in range(len(edges)):
+        path = [] if root in order else [(root, iter(edges[root]))]
+        while path:
+            node, rest = path[-1]
+            if node not in order:
+                order[node] = low[node] = len(order)
+                stack.append(node)
+                waiting.add(node)
+            other = next((n for n in rest if n not in order or n in waiting), None)
+            if other is None:
+                path.pop()
+                if path:
+                    low[path[-1][0]] = min(low[path[-1][0]], low[node])
+                if low[node] == order[node]:
+                    yield _part(stack, waiting, node)
+            elif other in order:
+                low[node] = min(low[node], order[other])
+            else:
+                path.append((other, iter(edges[other])))
+
+
+def _part(stack: list[int], waiting: set[int], first: int) -> list[int]:
+    """Take the nodes from the top of the stack down to `first`."""
+    part = [stack.pop()]
+    while part[-1] != first:
+        part.append(stack.pop())
+    waiting.difference_update(part)
+    return part
