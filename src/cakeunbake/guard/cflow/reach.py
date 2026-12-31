@@ -7,7 +7,7 @@ that is not C here, or when a pointer to a field near the range steps into it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN, Steps
@@ -103,17 +103,24 @@ class Reach:
         return sum(first in graph.out[node] for node in fresh)
 
     def _family(self, record: str) -> Family:
+        """What every place that may hold a pointer to the struct says of it.
+
+        A refusal names what the pointers of the struct itself flow to before anything that only shares a place.
+        """
         if record not in self._families:
-            graph = self._graph
-            sources = graph.sources(self._pointers.get(record, []))
+            own = self._pointers.get(record, [])
+            sources = self._graph.sources(own)
             found = self._families[record] = Family()
-            tried = (self._bytes(n, record) or self._view(n, record, found) for n in graph.walk(sources))
-            found.refusal = (
-                next((why for why in tried if why), "")
-                or self._unknown(record, sources)
-                or self._around(record, sources)
-            )
+            found.refusal = self._tried(record, own, found) or self._unknown(record, sources)
+            if not found.refusal and (shared := self._tried(record, sources, found)):
+                found.refusal = f"{shared}, through a place that other objects share"
+            found.refusal = found.refusal or self._around(record, sources)
         return self._families[record]
+
+    def _tried(self, record: str, starts: Iterable[int], family: Family) -> str:
+        """The first refusal among the places that these pointers flow to."""
+        tried = (self._bytes(n, record) or self._view(n, record, family) for n in self._graph.walk(starts))
+        return next((why for why in tried if why), "")
 
     def _unknown(self, record: str, sources: set[int]) -> str:
         """Why it is not known what a pointer to the object holds: no code gives one of its sources a value.

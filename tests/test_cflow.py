@@ -319,6 +319,18 @@ def test_a_pointer_to_one_field_that_steps_by_a_number_not_known_refuses() -> No
     assert "an index past" in judge(code)
 
 
+def test_a_refusal_names_the_cast_of_the_struct_before_a_shared_place() -> None:
+    shared = "void *g_any;\nvoid Put(void) { g_any = &g_player; ((Player *)g_any)->health = 1; }\n"
+    other = "Item g_item = { 0 };\nvoid Add(void) { g_any = &g_item; g_item.cost = ((s32)g_any + 4); }\n"
+    why = judge(
+        "void *g_any;\nItem g_item;\nvoid Get(void) { Player *p = g_any; p->health = 1; }\n"
+        "void Add(void) { g_any = &g_item; g_item.cost = (s32)g_any + 4; }"
+    )
+    assert "through a place that other objects share" in why
+    own = judge(shared + other + "void Cast(Player *p) { ((u8 *)p)[8] = 1; }")
+    assert "other objects share" not in own
+
+
 def test_other_shapes_of_c_are_followed() -> None:
     byte = "void Run(Player *p) { u32 byte; byte = 1; p->health = (byte << 8) | byte; }\n"
     assert judge(byte) == ""
