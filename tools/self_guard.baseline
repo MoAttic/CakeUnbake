@@ -84,7 +84,7 @@ clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 222
 clean.file-lines src/cakeunbake/guard/lint.py 175
 clean.file-lines src/cakeunbake/guard/spec.py 331
-clean.file-lines src/cakeunbake/phase1/report.py 273
+clean.file-lines src/cakeunbake/phase1/report.py 272
 clean.file-lines tests/test_guard.py 531
 clean.file-lines tests/test_spec.py 177
 clean.function-lines src/cakeunbake/cli.py 27
