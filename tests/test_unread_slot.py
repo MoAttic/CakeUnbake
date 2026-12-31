@@ -14,6 +14,7 @@ from cakeunbake.guard import lint as guard
 from cakeunbake.guard.cheats import clean_taints, pad_access_hits, pad_struct_hits
 from cakeunbake.guard.lint import lint
 from cakeunbake.phase1.grade import grade
+from cakeunbake.phase1.model import Symbol, read_symbols, write_symbols
 from cakeunbake.project import load
 from cakeunbake_n64 import plugin as n64
 
@@ -24,6 +25,8 @@ SLOT = "u8 unread8[0x10]; /* @unread */"
 HEADER_TEXT = CLEAN_H.replace("    s32 health;\n", f"    s32 health;\n    {SLOT}\n    s32 score;\n")
 """`speed` at 0, `health` at 4, the range from 8 to 0x18, `score` at 0x18, 0x1C bytes in all."""
 USE = "player->health = 3;"
+OBJECT = 0x80100000
+"""Where the one global `Player` lies, so that it is known what each pointer holds."""
 
 
 def make(tree: Tree, header: str = HEADER_TEXT, source: str = CLEAN_C) -> Path:
@@ -31,6 +34,10 @@ def make(tree: Tree, header: str = HEADER_TEXT, source: str = CLEAN_C) -> Path:
     build(tree, header, source)
     for table in (tree.root / "versions").glob("*/units.tsv"):
         table.write_text(re.sub(r"(?m)^unmapped/[^\t]*", SOURCE, table.read_text()))
+    main = '#include "game/player.h"\n\nPlayer g_player;\n\nvoid Main(void) {\n    PlayerUpdate(&g_player);\n}\n'
+    write(tree.root, "src/game/main.c", main, owned=False)
+    for folder in (tree.root / "versions").iterdir():
+        write_symbols(folder, [*read_symbols(folder), Symbol("g_player", OBJECT, 0x40, "data", SOURCE)])
     tree.dump.unlink()
     return tree.root
 
@@ -160,6 +167,7 @@ def test_a_unit_outside_the_source_folder_is_read_too(graded_tree: Tree) -> None
     (root / "sdk").mkdir()
     (root / "sdk" / "pad.h").write_text("#define RAW(p) ((u8 *)(p))\n")
     source = '#include "pad.h"\n#include "game/player.h"\nu8 PadRead(Player *p) {\n    return RAW(p)[9];\n}\n'
+    source += "u8 PadTest(void) {\n    extern Player g_player;\n    return PadRead(&g_player);\n}\n"
     (root / "sdk" / "pad.c").write_text(source)
     refused(root, "a byte cast of Player stands at sdk/pad.c")
     (root / "sdk" / "pad.c").write_text(source.replace("RAW(p)[9]", "p->health"))

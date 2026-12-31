@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from cakeunbake.guard.cflow.graph import Graph
@@ -38,13 +40,32 @@ extern void bzero(void *, u32);
 BYTES = "void Clear(void *raw) {\n    s32 i;\n    for (i = 0; i < 8; i++) ((u8 *)raw)[i] = 0;\n}\n"
 
 
-NAMED = "\nvoid Touch(void) { g_player.speed = 0; }\n"
-"""A use of the global object, so that its reader is known."""
+DEFINED = re.compile(r"^(?:static |__attribute__\(\(.*?\)\) )*\w+ \**(\w+)\(([^()]*)\) \{", re.M)
+
+
+def called(code: str) -> str:
+    """A caller for each function that has none but `Lost`, so that it is known what each parameter holds."""
+    out: list[str] = []
+    calls = ["g_player.speed = 0;", "g_player.next = &g_player;", "g_current = &g_player;"]
+    for name, params in DEFINED.findall(code):
+        given = []
+        for one in params.split(",") if params not in ("", "void") else []:
+            kind = one.split("*")[0].split()[-1]
+            if "*" not in one or kind in ("u8", "s32", "f32", "u32"):
+                given.append("0")
+            elif kind in ("void", "Player"):
+                given.append("&g_player")
+            else:
+                given.append(f"&g_for{kind}")
+                out.append(f"{kind} g_for{kind};")
+        if name != "Lost" and len(re.findall(rf"\b{name}\b", code)) == 1:
+            calls.append(f"{name}({', '.join(given)});")
+    return "\n" + "\n".join(dict.fromkeys(out)) + "\nvoid Callers(void) { " + " ".join(calls) + " }\n"
 
 
 def judge(code: str, record: str = "Player", name: str = "unread8", assembly: str = "") -> str:
     """Why the range is refused, or an empty string."""
-    text = strip(TYPES + code + NAMED)
+    text = strip(TYPES + code + called(code))
     layouts = Layouts([text], 4)
     program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [])
     slot = next(f for f in layouts.shape(record).fields if f.name == name)
@@ -204,10 +225,9 @@ def test_a_way_no_build_takes_loses_nothing() -> None:
 
 def tree(files: dict[str, str]) -> str:
     """Why the range of `Player` is refused in a tree of these files."""
-    texts = [
-        (path, text, strip(text))
-        for path, text in {"include/game.h": TYPES, "named.c": '#include "game.h"' + NAMED, **files}.items()
-    ]
+    use = '#include "game.h"\nvoid Callers(void) { g_player.speed = 0; g_player.next = &g_player; }\n'
+    every = {"include/game.h": TYPES, "callers.c": use, **files}
+    texts = [(path, text, strip(text)) for path, text in every.items()]
     program = Program(texts, [], ["include"])
     layouts = Layouts([one.code for one in program.sources.files], 4)
     slot = next(f for f in layouts.shape("Player").fields if f.name == "unread8")
@@ -219,7 +239,7 @@ def tree(files: dict[str, str]) -> str:
 
 
 def test_one_global_with_two_types_is_two_views() -> None:
-    main = '#include "game.h"\nPlayer *g_now;\nvoid Run(void) { g_now->health = 1; }\n'
+    main = '#include "game.h"\nPlayer *g_now;\nvoid Run(void) { g_now = &g_player; g_now->health = 1; }\n'
     ghost = '#include "game.h"\nextern Ghost *g_now;\nvoid Go(void) { g_now->haunt = 1; }\n'
     number = '#include "game.h"\nextern s32 *g_now;\nvoid Go(void) { g_now[2] = 1; }\n'
     assert tree({"a.c": main}) == ""
@@ -232,6 +252,7 @@ def test_a_value_is_no_second_definition_and_a_field_may_share_a_type_name() -> 
     other = "struct Packet { s32 size; s32 kind; };\nstruct Pool { struct Packet *Packet; s32 level; };\n"
     use = '#include "game.h"\n#include "Other.h"\nstruct Packet g_packet = { 1, 2 };\n'
     use += "void Run(struct Pool *l, Player *p) { l->Packet->kind = 1; g_packet.kind = 2; p->health = 1; }\n"
+    use += "void Main(void) { Run(0, &g_player); }\n"
     assert tree({"include/First.h": first, "include/Other.h": other, "a.c": use}) == ""
 
 
@@ -239,6 +260,7 @@ def test_a_name_means_what_the_file_includes() -> None:
     low = "typedef struct Score { s32 level; } Score;\n#define at $1\n"
     high = "typedef struct Score { s32 wins; s32 level; } Score;\n"
     use = '#include "game.h"\n#include "{0}.h"\nvoid {0}(Score *s, Player *p) {{ s->{1} = 1; p->at.x = 0; }}\n'
+    use += "void Main{0}(void) {{ {0}(0, &g_player); }}\n"
     files = {"include/High.h": high, "a.c": use.format("High", "wins")}
     assert tree(files) == ""
     assert tree(files | {"include/Low.h": low, "b.c": use.format("Low", "level").replace("p->at.x = 0;", "")}) == ""
@@ -266,14 +288,14 @@ def test_a_float_beside_a_pointer_in_another_view_carries_nothing() -> None:
     types = "typedef struct Pair { Player *who; s32 n; } Pair;\ntypedef struct Flat { f32 x; s32 n; } Flat;\n"
     types += "typedef struct Loose { s32 x; s32 n; } Loose;\n"
     use = "void Run({0} *f, Pair *l) {{ l->who->health = 1; ((Pair *)f)->n = 1; }}\n"
-    use += "void Go({0} *f) {{ s32 y = f->x + 1; }}"
+    use += "void Go({0} *f) {{ s32 y = f->x + 1; }}\nvoid Set(Pair *l) {{ l->who = &g_player; }}"
     assert judge(types + use.format("Flat")) == ""
     assert "arithmetic on a pointer to Player" in judge(types + use.format("Loose"))
 
 
 def test_what_an_outside_function_gets_shares_nothing_with_its_other_arguments() -> None:
     code = "Player *g_list[2];\ns32 g_count[2];\n"
-    code += "void Run(void) { g_list[0]->health = 1; g_count[0]++; Hardware(g_count); }\n"
+    code += "void Run(void) { g_list[1] = &g_player; g_list[0]->health = 1; g_count[0]++; Hardware(g_count); }\n"
     assert judge(code) == ""
     assert "leaves the C code" in judge(code + "void Go(void) { Hardware(g_list); }")
 
@@ -286,10 +308,21 @@ def test_an_object_that_no_code_names_or_an_address_that_is_a_number_refuses() -
     assert judge("void Run(Player *p) { p->next = (Player *)0; p->next = 0; }") == ""
 
 
+def test_a_pointer_that_no_code_sets_refuses() -> None:
+    code = "extern void *g_lights;\nvoid Run(void) { Player *p = g_lights; p->health = 1; }\n"
+    assert "no code gives global g_lights a value" in judge(code)
+    assert judge(code + "void Set(void) { g_lights = &g_player; }") == ""
+
+
+def test_a_pointer_to_one_field_that_steps_by_a_number_not_known_refuses() -> None:
+    code = "void Run(Player *p, s32 n) { f32 *x = &p->next->at.z; x[n] = 0; p->next = &g_player; }"
+    assert "an index past" in judge(code)
+
+
 def test_other_shapes_of_c_are_followed() -> None:
     byte = "void Run(Player *p) { u32 byte; byte = 1; p->health = (byte << 8) | byte; }\n"
     assert judge(byte) == ""
-    section = '__attribute__((section(".text.Run"))) void Run(Player *p) {\n    '
+    section = '__attribute__((section(".text.hot"))) void Run(Player *p) {\n    '
     assert judge(section + "p->health = 1;\n}\n") == ""
     assert "a byte cast" in judge(section + "((u8 *)p)[8] = 1;\n}\n")
     versions = "#if defined(EU)\nextern f32 g_table;\n#else\nextern Item g_table[];\n#endif\n"

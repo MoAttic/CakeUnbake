@@ -10,6 +10,7 @@ refusal with its reason:
 - no pointer to the struct, or to a struct that holds it, is read as bytes, as a number or as another struct with a
   field there, and none leaves the C code of the tree (`guard/cflow`),
 - no index or pointer step leaves the field beside it,
+- every pointer to the struct gets its value from code of the tree,
 - code names every global object of the struct, and no number or second name points inside one (`guard/objects.py`).
 
 The proof reads no dump, so it gives the same answer in every checkout.

@@ -10,12 +10,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from cakeunbake.guard.cflow.graph import FIELD, Steps
+from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN, Steps
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.records import Place, Records, Span, beside
 from cakeunbake.guard.cflow.types import FUNCTION, SCALARS, VOID, CType
 from cakeunbake.guard.layout import BYTE_BITS, POINTER, Field, Layouts, Unproven
 
+_GIVEN = frozenset({GLOBAL, FIELD, PARAMETER, RETURN})
 _NO_RECORD = frozenset({VOID, FUNCTION, *SCALARS})
 
 
@@ -107,8 +108,22 @@ class Reach:
             sources = graph.sources(self._pointers.get(record, []))
             found = self._families[record] = Family()
             tried = (self._bytes(n, record) or self._view(n, record, found) for n in graph.walk(sources))
-            found.refusal = next((why for why in tried if why), "") or self._around(record, sources)
+            found.refusal = (
+                next((why for why in tried if why), "")
+                or self._unknown(record, sources)
+                or self._around(record, sources)
+            )
         return self._families[record]
+
+    def _unknown(self, record: str, sources: set[int]) -> str:
+        """Why it is not known what a pointer to the object holds: no code gives one of its sources a value.
+
+        Something sets it all the same, by another name or by address, and may read the object as anything.
+        """
+        for node in sorted(sources):
+            if self._graph.keys[node][0] in _GIVEN and not self._graph.back[node]:
+                return f"no code gives {self._where(node)} a value, so what it points at as {record} is not known"
+        return ""
 
     def _around(self, record: str, made: set[int]) -> str:
         """Why the object may lie inside another struct, at an offset that arithmetic gave its pointer."""
@@ -211,8 +226,9 @@ class Reach:
             return
         first, last = steps.low * place.stride, (steps.high + 1) * place.stride
         known = Span(place.span.start + first, place.span.start + last)
-        ahead, behind = 1 in sides and steps.unknown, -1 in sides and steps.back
-        if ahead or behind or any(span.meets(known) for span in spans):
+        behind = steps.back if -1 in sides else ""
+        loose = steps.unknown if place.single or 1 in sides else behind
+        if loose or any(span.meets(known) for span in spans):
             where = steps.unknown or self._where(node)
             raise Unproven(f"an index past {place.owner}.{place.name} reaches it at {where}")
 

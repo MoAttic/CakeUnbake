@@ -57,7 +57,8 @@ It is then no finding and demotes no function, but only while the C source of th
 
 - A pointer to the struct that is read as bytes or numbers, or that takes part in arithmetic as a number.
 - A second struct type that the same pointer is read as, when code names a field of it over the range, when it steps from element to element, or when its layout is not known. A global that two files declare with two types is such a pair.
-- An index or a step that can leave the field beside the range. A constant index inside its array is fine.
+- An index or a step that can leave the field beside the range, or a pointer to a single field that steps by a number not known. A constant index inside its array is fine.
+- A pointer to the struct, or an untyped one that becomes one, that no code gives a value. Something sets it by another name, and may read the object as anything. The parameter of a function that nothing calls is such a pointer.
 - A pointer that goes to a function with no C source in the tree, to assembly, or to code that this cannot follow. A copy or clear of `sizeof` the whole struct is fine.
 - A global object of the struct that no code names, since something else must read it, such as a load from the cartridge. So does an object that `symbols.tsv` does not place, and one with a number or a second linker name inside its bytes.
 - A pointer made from a fixed address.
