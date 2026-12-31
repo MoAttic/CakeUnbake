@@ -238,7 +238,7 @@ def write(root: Path, rel: str, text: str, owned: bool = True, docs: bool = True
     path.parent.mkdir(parents=True, exist_ok=True)
     if docs and path.suffix in (".c", ".cpp", ".h"):
         text = documented(text)
-    if pad and path.suffix in (".c", ".cpp", ".h") and stub_reason(text):
+    if pad and path.suffix in (".c", ".cpp", ".h") and stub_reason(text, path.suffix == ".h"):
         text += f"typedef int Filler_{path.stem};\ntypedef int Filler2_{path.stem};\n"
     if owned and path.suffix in (".c", ".cpp"):
         text += f'#include "{path.stem}.h"\n'

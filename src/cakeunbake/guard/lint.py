@@ -11,7 +11,8 @@ Rules, by family:
   macros, FAKEMATCH, NON_MATCHING, raw words and `.incbin` in tracked assembly, raw pointer offset casts, byte array
   indexing (`((u8 *)p)[0x10]`), raw hex address casts (`*(s32 *)0x80001234`)
   and void or byte pointer arithmetic.
-- structure: `structure.stub-file` for a C, C++ or header file with fewer than two lines of code.
+- structure: `structure.stub-file` for a C, C++ or header file with fewer than two lines of code,
+  unless it is a header that defines a function like macro.
 - machine names: `style.machine-name` for Ghidra and m2c names (`uVar1`, `local_20`, `param_1`, `unaff_`,
   `extraout_`, `in_a0`, `field_0x10`, `off_10`, `FUN_`, `DAT_`) and a bare MIPS register as a local name.
 - header: a prototype declared by more than one header, a function another unit calls that no header declares,
@@ -499,7 +500,7 @@ def lint(project: Project, plugin: ConsolePlugin, paths: list[Path] | None = Non
         text = path.read_text(encoding="utf-8", errors="replace")
         scan = scan_file(project, plugin, rel, text, is_library_path(project, path), cache)
         report.findings += scan.findings
-        reason = stub_reason(text) if language(path.name) != "ASM" else ""
+        reason = stub_reason(text, scan.is_header) if language(path.name) != "ASM" else ""
         if reason:
             report.findings.append(
                 Finding(rel, 1, "structure.stub-file", f"{os.path.basename(rel)} is a stub: {reason}")

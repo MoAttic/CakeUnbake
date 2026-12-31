@@ -178,13 +178,19 @@ def c_hits(text: str, included: Sequence[Macro] = (), hardware: frozenset[str] =
 _SHELL_LINE = re.compile(r'^(?:#.*|[{}]\s*;?|extern\s*"\s*"\s*\{?)$')
 
 
-def stub_reason(text: str) -> str:
+_FUNCTION_MACRO = re.compile(r"^[ \t]*#[ \t]*define[ \t]+[A-Za-z_]\w*\(", re.M)
+
+
+def stub_reason(text: str, header: bool) -> str:
     """Why a C, C++ or header file is a stub, or an empty string when it holds real code.
 
     Comments, strings, preprocessor lines and lone braces are not code. A file with fewer than two lines of code
-    is a one line stub or a shell of includes and guards.
+    is a one line stub or a shell of includes and guards. A header that defines a function like macro holds code.
     """
-    lines = [line.strip() for line in strip(text).splitlines() if line.strip()]
+    stripped = strip(text)
+    if header and _FUNCTION_MACRO.search(stripped):
+        return ""
+    lines = [line.strip() for line in stripped.splitlines() if line.strip()]
     code = [line for line in lines if not _SHELL_LINE.match(line)]
     if len(code) >= 2:
         return ""

@@ -39,7 +39,7 @@ The exit code MUST be 1 when any guard that ran has a finding.
 
 - Code MUST NOT hold inline assembly, a pointer offset cast, byte array indexing, a raw hex address cast or void pointer arithmetic.
 - A name MUST NOT be a Ghidra or m2c machine name. That covers `uVar1`, `local_20`, `param_1`, `FUN_` and `DAT_`.
-- A C, C++ or header file MUST hold at least two lines of code.
+- A C, C++ or header file MUST hold at least two lines of code. A header that defines a function like macro passes.
 - A cheat MUST NOT have a budget above zero in `[guard.budget]`.
 
 ## Structure rules
