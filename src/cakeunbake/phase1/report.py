@@ -1,5 +1,5 @@
 """The report command: progress.json, the README progress block, and in the docs folder map-<v>.json,
-report-<v>.json and overview-<v>.svg.
+report-<v>.json, overview-<v>.svg and the two support art files.
 
 Every figure is read from what the build measured (`build/<v>/functions.tsv`, `data-exact.json`, `verify.json`)
 and from the map. A function counts exact, fuzzy or unmatched as the build judged it, except that a function the
@@ -58,11 +58,9 @@ from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
 
-KOFI = (
-    '<p align="center"><a href="https://ko-fi.com/moalawi"><img src="https://img.shields.io/badge/'
-    'Support%20me%20on%20Ko--fi-f57873?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support me on Ko-fi">'
-    "</a></p>"
-)
+SUPPORT_URL = "https://itsmo.me/support"
+SUPPORT_ART = Path(__file__).parent / "support"
+SUPPORT_LIGHT, SUPPORT_DARK = "support-colophon-light.svg", "support-colophon-dark.svg"
 
 START = "<!-- progress -->"
 END = "<!-- /progress -->"
@@ -603,31 +601,45 @@ def readme_block_from_carts(project: Project, carts: list[dict[str, Any]]) -> st
     return "\n".join(block)
 
 
-def restoration_block(project: Project) -> str:
-    """The centered restoration link and image, or an empty string when neither is configured."""
+def support_lines(art_rel: str) -> list[str]:
+    """The support art, light or dark with the reader's color scheme, linking to the support page."""
+    light, dark = f"{art_rel}/{SUPPORT_LIGHT}", f"{art_rel}/{SUPPORT_DARK}"
+    return [
+        f'  <a href="{SUPPORT_URL}">',
+        "    <picture>",
+        f'      <source media="(prefers-color-scheme: dark)" srcset="{dark}">',
+        f'      <source media="(prefers-color-scheme: light)" srcset="{light}">',
+        f'      <img src="{light}" width="340" alt="support this project">',
+        "    </picture>",
+        "  </a>",
+    ]
+
+
+def center_block(project: Project) -> str:
+    """The one centered block under the notice: the support art, then the restoration link or image if configured."""
     link, image, alt = project.restoration_link, project.restoration_image, project.restoration_alt
     if image and link:
-        inner = [f'  <a href="{link}">', f'    <img src="{image}" width="540" alt="{alt}">', "  </a>"]
+        card = [f'  <a href="{link}">', f'    <img src="{image}" width="540" alt="{alt}">', "  </a>"]
     elif image:
-        inner = [f'  <img src="{image}" width="540" alt="{alt}">']
+        card = [f'  <img src="{image}" width="540" alt="{alt}">']
     elif link:
-        inner = [f'  <a href="{link}">{alt or link}</a>']
+        card = [f'  <a href="{link}">{alt or link}</a>']
     else:
-        return ""
+        card = []
+    inner = [*support_lines(art_dir(project)), *(["  <br>", *card] if card else [])]
     return "\n".join(['<p align="center">', *inner, "</p>", "", ""])
 
 
 def render_readme(project: Project, plugin: ConsolePlugin, carts: list[dict[str, Any]]) -> str:
-    """The whole decomp README: Ko-fi badge, title, notice, optional restoration block, then the three sections."""
+    """The whole decomp README: title, notice, the centered block, then the three sections."""
     title = project.title
     where = f" for the {project.platform}" if project.platform else ""
     deps = "".join(f"- [{name}]({url})\n" for name, url in project.dependencies)
     return (
-        f"{KOFI}\n\n"
         f"# {title} decompilation\n\n"
         f"A matching decompilation of *{title}*{where}.\n\n"
         "> **This repository contains no game content.** You must supply a legally acquired cartridge dump.\n\n"
-        f"{restoration_block(project)}"
+        f"{center_block(project)}"
         "## Progress\n\n"
         f"{readme_block(project, plugin, carts)}\n\n"
         "## License\n\n"
@@ -663,6 +675,8 @@ def write_reports(project: Project, plugin: ConsolePlugin, measured: list[Measur
     (project.root / "progress.json").write_text(json.dumps(progress, sort_keys=True, indent=1) + "\n", encoding="utf-8")
     art = project.root / art_rel
     art.mkdir(parents=True, exist_ok=True)
+    for name in (SUPPORT_LIGHT, SUPPORT_DARK):
+        (art / name).write_bytes((SUPPORT_ART / name).read_bytes())
     lines = []
     for m in measured:
         version = m.cart["version"]

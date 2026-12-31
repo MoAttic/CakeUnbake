@@ -3,13 +3,13 @@
 Rules, each with a finding id:
 
 - readme.file: `README.md` is tracked in the root of the repository.
-- readme.badge: line 1 is either the centered Ko-fi badge or the H1 heading. The badge is followed by one blank line.
-- readme.title: the first heading is an H1 that ends in `decompilation`.
+- readme.badge: the file holds no Ko-fi badge or link.
+- readme.title: line 1 is an H1 that ends in `decompilation`.
 - readme.intro: the line after the H1 is `A matching decompilation of *<title>*` with an optional ` for the <platform>`,
   where `<title>` is the title of the H1.
 - readme.notice: the game content blockquote follows the intro.
-- readme.restoration: the optional restoration card is one centered `<p align="center">` block between the notice and
-  `## Progress`. Nothing else sits there.
+- readme.restoration: the support art and the optional restoration card share one centered `<p align="center">` block
+  between the notice and `## Progress`. Nothing else sits there.
 - readme.sections: the H2 sections are exactly Progress, License and Dependencies, in that order. A Status, Setup,
   Commands or Layout section is an extra section and a finding.
 - readme.progress: `## Progress` holds the progress markers. Inside, one `<pre><code>` block opens with the `all` row,
@@ -35,7 +35,7 @@ from typing import Any
 
 from cakeunbake.guard.finding import Finding
 from cakeunbake.phase1.disccart import problems as disc_problems
-from cakeunbake.phase1.report import KOFI, readme_block_from_carts
+from cakeunbake.phase1.report import readme_block_from_carts
 from cakeunbake.project import FILE_NAME, ProjectError, load
 
 README = "README.md"
@@ -46,6 +46,7 @@ NOTICE = re.compile(
 SECTIONS = ("Progress", "License", "Dependencies")
 PROGRESS_START, PROGRESS_END = "<!-- progress -->", "<!-- /progress -->"
 DEPENDENCIES_START, DEPENDENCIES_END = "<!-- dependencies -->", "<!-- /dependencies -->"
+KOFI_TRACE = re.compile(r"ko-{1,2}fi", re.IGNORECASE)
 TITLE = re.compile(r"# (?P<title>\S.*) decompilation")
 INTRO = re.compile(r"A matching decompilation of \*(?P<title>.+)\*(?: for the .+)?\.")
 BAR = r"\[[█▒░]{20}\]  +\d{1,3}\.\d\d%(?: \(~\d{1,3}\.\d\d%\))?"
@@ -82,15 +83,6 @@ def _split(text: str) -> tuple[list[str], dict[str, list[str]], list[str]]:
 def _head_findings(head: list[str], path: str) -> list[Finding]:
     out: list[Finding] = []
     lines = list(head)
-    if lines and lines[0] == KOFI:
-        if len(lines) < 2 or lines[1] != "":
-            out.append(Finding("readme.badge", path, "the Ko-fi badge on line 1 is followed by one blank line"))
-        lines = lines[2:]
-    elif lines and lines[0].startswith("<p") and "ko-fi" in lines[0].lower():
-        out.append(Finding("readme.badge", path, "line 1 is not the exact centered Ko-fi badge"))
-        lines = lines[2:]
-    while lines and lines[0] == "":
-        lines = lines[1:]
     title = TITLE.fullmatch(lines[0]) if lines else None
     if not title:
         shown = lines[0] if lines else ""
@@ -256,6 +248,8 @@ def check(root: Path) -> list[Finding]:
     head, bodies, names = _split(text)
     out = _head_findings(head, README)
     for number, line in enumerate(text.splitlines(), 1):
+        if KOFI_TRACE.search(line):
+            out.append(Finding("readme.badge", f"{README}:{number}", "no Ko-fi badge or link"))
         match = HEADING.fullmatch(line)
         if match and len(match.group(1)) > 2 and not _fenced(text, number):
             out.append(Finding("readme.heading", f"{README}:{number}", f"no H{len(match.group(1))} subheader"))

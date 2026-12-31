@@ -8,10 +8,9 @@ import pytest
 from test_readme_golden import render
 
 from cakeunbake.guard.readme import check
-from cakeunbake.phase1.report import KOFI
 
 GOLDEN = (Path(__file__).parent / "golden" / "decomp-readme.golden").read_text(encoding="utf-8")
-CARD = GOLDEN[GOLDEN.index('<p align="center">\n  <a href=') : GOLDEN.index("## Progress")]
+BLOCK = GOLDEN[GOLDEN.index('<p align="center">\n  <a href=') : GOLDEN.index("## Progress")]
 
 
 def seed(root: Path, text: str = GOLDEN) -> Path:
@@ -28,10 +27,8 @@ def test_the_canonical_readme_passes(tmp_path: Path) -> None:
     assert check(seed(tmp_path)) == []
 
 
-def test_the_canonical_readme_passes_without_the_restoration_card_or_the_badge(tmp_path: Path) -> None:
-    plain = GOLDEN.replace(CARD, "")
-    assert check(seed(tmp_path / "a", plain)) == []
-    assert check(seed(tmp_path / "b", plain.replace(KOFI + "\n\n", ""))) == []
+def test_the_canonical_readme_passes_without_the_centered_block(tmp_path: Path) -> None:
+    assert check(seed(tmp_path, GOLDEN.replace(BLOCK, ""))) == []
 
 
 def test_the_canonical_readme_passes_without_an_overview_image(tmp_path: Path) -> None:
@@ -65,8 +62,11 @@ def test_a_missing_or_reworded_notice_fails(tmp_path: Path) -> None:
     assert "readme.notice" in rules(GOLDEN.replace("contains no game content", "has no assets"), tmp_path)
 
 
-def test_a_wrong_badge_fails(tmp_path: Path) -> None:
-    assert rules(GOLDEN.replace("ko-fi.com/moalawi", "ko-fi.com/other"), tmp_path) == ["readme.badge"]
+def test_a_kofi_link_or_badge_fails(tmp_path: Path) -> None:
+    linked = GOLDEN.replace("https://itsmo.me/support", "https://ko-fi.com/moalawi")
+    assert rules(linked, tmp_path / "a") == ["readme.badge"]
+    shield = GOLDEN.replace('alt="support this project"', 'alt="Ko--fi"')
+    assert rules(shield, tmp_path / "b") == ["readme.badge"]
 
 
 def test_a_stray_block_between_the_notice_and_progress_fails(tmp_path: Path) -> None:
