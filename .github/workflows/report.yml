@@ -1,0 +1,57 @@
+name: Report
+# The one upload of the objdiff reports of a decomp. A decomp calls it from its CI after its check. On a push to
+# main it uploads one artifact per version of cakeunbake.toml, named <version>_report and holding report.json, the
+# tracked report-<version>.json that `cakeunbake report` wrote. A runner has no dump, so it measures nothing.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs: ${{ steps.list.outputs.docs }}
+      versions: ${{ steps.list.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        name: List the tracked reports
+        shell: python
+        run: |
+          import json, os, pathlib, sys, tomllib
+
+          project = tomllib.loads(pathlib.Path("cakeunbake.toml").read_text(encoding="utf-8"))
+          docs = str(project.get("report", {}).get("docs_dir", "docs/Artifacts"))
+          names = [str(version["name"]) for version in project.get("version", [])]
+          if not names:
+              sys.exit("cakeunbake.toml names no version")
+          for name in names:
+              path = pathlib.Path(docs, f"report-{name}.json")
+              if not path.is_file():
+                  sys.exit(f"{path} is not there: run cakeunbake report on a machine with the dump and commit it")
+              if json.loads(path.read_text(encoding="utf-8")).get("version") != 2:
+                  sys.exit(f"{path} is no objdiff version 2 report")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"docs={docs}\nversions={json.dumps(names)}\n")
+  upload:
+    needs: versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage report.json
+        env:
+          REPORT: ${{ needs.versions.outputs.docs }}/report-${{ matrix.version }}.json
+        run: cp "$REPORT" "$RUNNER_TEMP/report.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.version }}_report
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: error

@@ -21,6 +21,17 @@ These keys sit in the `[report]` table of `cakeunbake.toml`.
 
 The overview image, the maps and the reports sit in `docs_dir`. It is `docs/Artifacts` unless the project file names another folder.
 
+`cakeunbake report` is the one writer of the objdiff `report-<version>.json`. A decomp uploads its reports with one CI job that MUST call the shared workflow at a pinned commit, after its check:
+
+```yaml
+report:
+  needs: check
+  if: github.server_url == 'https://github.com'
+  uses: MoAttic/CakeUnbake/.github/workflows/report.yml@<commit>
+```
+
+A push to main then uploads one artifact per version, `<version>_report`, holding `report.json`. A version without a tracked report stops the job.
+
 ## The readme guard
 
 `cakeunbake check` runs the readme guard on every decomp repository, the ones with a `cakeunbake.toml`. It reads `README.md` against the layout above and allows no extra top level section, so Status, Setup, Commands and Layout sections are findings. The generated README always passes. A repository with another README MUST be regenerated or brought to this format by hand. See [Handoff](Handoff) for the rules.
