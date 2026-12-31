@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from itertools import combinations
 
 from cakeunbake.guard.cflow.graph import FIELD, Steps
 from cakeunbake.guard.cflow.program import Program
@@ -66,24 +65,26 @@ class Reach:
         """
         names = sorted(self._pointers)
         own = {node: 1 << bit for bit, name in enumerate(names) for node in self._pointers[name]}
-        joined: set[tuple[str, str]] = set()
+        joined: set[int] = set()
         fresh = 1
         while fresh:
-            fresh = 0
-            for mask in sorted(self._graph.masks(own)):
-                kinds = [name for bit, name in enumerate(names) if mask >> bit & 1] if mask & (mask - 1) else []
-                for pair in set(combinations(kinds, 2)) - joined:
-                    joined.add(pair)
-                    fresh += self._join(*pair)
+            masks = {mask for mask in self._graph.masks(own) if mask & (mask - 1)} - joined
+            joined |= masks
+            fresh = sum(self._join([n for bit, n in enumerate(names) if mask >> bit & 1]) for mask in sorted(masks))
 
-    def _join(self, one: str, other: str) -> bool:
-        grew = False
-        for left, right in self._records.twins(one, other):
-            first = self._graph.find(FIELD, left.owner, left.name)
-            second = self._graph.find(FIELD, right.owner, right.name)
-            if first is not None and second is not None and second not in self._graph.out[first]:
-                self._graph.same(first, second)
-                grew = True
+    def _join(self, records: list[str]) -> int:
+        """Join the pointers at the same bit of structs that one object is read as, and count the new joints."""
+        first: dict[int, int] = {}
+        grew = 0
+        for record in records:
+            for place in self._records.known(record):
+                node = self._graph.find(FIELD, place.owner, place.name)
+                if node is None or place.kind:
+                    continue
+                other = first.setdefault(place.span.start, node)
+                if other != node and other not in self._graph.out[node]:
+                    self._graph.same(node, other)
+                    grew += 1
         return grew
 
     def _family(self, record: str) -> Family:
@@ -91,9 +92,8 @@ class Reach:
             graph = self._graph
             sources = graph.sources(self._pointers.get(record, []))
             found = self._families[record] = Family()
-            for node in sorted(graph.reach(sources)):
-                found.refusal = found.refusal or self._bytes(node, record) or self._view(node, record, found)
-            found.refusal = found.refusal or self._around(record, sources)
+            tried = (self._bytes(n, record) or self._view(n, record, found) for n in graph.walk(sources))
+            found.refusal = next((why for why in tried if why), "") or self._around(record, sources)
         return self._families[record]
 
     def _around(self, record: str, made: set[int]) -> str:
@@ -103,7 +103,7 @@ class Reach:
         while bases := {base for node in made & graph.carved.keys() for base in graph.carved[node]} - inside:
             made = graph.sources(bases)
             inside |= made
-        for node in sorted(graph.reach(inside)):
+        for node in graph.walk(inside):
             kind = graph.types[node]
             if kind is not None and _is_record(kind) and kind.base != record:
                 return f"{record} lies inside {kind.base} at an offset that is not known: {self._where(node)}"

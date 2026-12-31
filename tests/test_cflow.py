@@ -38,11 +38,17 @@ extern void bzero(void *, u32);
 BYTES = "void Clear(void *raw) {\n    s32 i;\n    for (i = 0; i < 8; i++) ((u8 *)raw)[i] = 0;\n}\n"
 
 
-def judge(code: str, record: str = "Player", name: str = "unread8", assembly: str = "") -> str:
+def judge(
+    code: str,
+    record: str = "Player",
+    name: str = "unread8",
+    assembly: str = "",
+    allocators: frozenset[str] = frozenset(),
+) -> str:
     """Why the range is refused, or an empty string."""
     text = strip(TYPES + code)
     layouts = Layouts([text], 4)
-    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [])
+    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [], (), allocators)
     slot = next(f for f in layouts.shape(record).fields if f.name == name)
     named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
     try:
@@ -244,3 +250,31 @@ def test_masks_join_what_each_value_flows_to() -> None:
         graph.flow(nodes["abcdef".index(source)], nodes["abcdef".index(target)])
     own = {nodes[0]: 1, nodes[3]: 2, nodes[4]: 4}
     assert graph.masks(own) == {1 | 2, 2, 2 | 4, 0}
+
+
+POOL = """
+u8 *g_pool;
+void *Make(s32 n) { u8 *p = g_pool; g_pool += n; return p; }
+void Drop(void *p) { ((s32 *)p)[-1] = 0; }
+"""
+ALLOCATORS = frozenset({"Make", "Drop"})
+
+
+def test_a_declared_allocator_gives_a_new_object_at_each_call() -> None:
+    code = POOL + "void Run(void) { Player *p = Make(60); Ghost *g = Make(16); p->health = 1; g->haunt = 1; Drop(p); }"
+    assert judge(code, allocators=ALLOCATORS) == ""
+    assert judge(code)
+
+
+def test_one_object_of_an_allocator_still_has_two_views() -> None:
+    code = POOL + "void *g_kept;\nvoid Run(void) { g_kept = Make(60); ((Player *)g_kept)->health = 1; }\n"
+    assert judge(code, allocators=ALLOCATORS) == ""
+    ghost = "void Go(void) { ((Ghost *)g_kept)->haunt = 1; }"
+    assert "the second view Ghost" in judge(code + ghost, allocators=ALLOCATORS)
+
+
+def test_a_pointer_that_only_holds_named_functions_calls_no_other() -> None:
+    code = "typedef void (*Step)(void *);\nvoid Walk(void *p) { ((Player *)p)->health = 1; }\n"
+    code += "void Lost(void *p) { ((u8 *)p)[9] = 1; }\nstatic Step s_step = Walk;\nvoid Run(Player *p) { s_step(p); }\n"
+    assert judge(code) == ""
+    assert "a byte cast" in judge(code + "extern s32 g_address;\nvoid Set(void) { s_step = (Step)g_address; }")

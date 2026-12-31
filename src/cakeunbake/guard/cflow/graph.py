@@ -9,7 +9,7 @@ never fewer.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.cflow.types import CType
@@ -153,6 +153,16 @@ class Graph:
     def reach(self, starts: Iterable[int]) -> set[int]:
         """Every node that the values of these may be copied to, with the nodes themselves."""
         return _closure(self.out, starts)
+
+    def walk(self, starts: Iterable[int]) -> Iterator[int]:
+        """The nodes of `reach`, one by one, those nearest to the starts first."""
+        order = sorted(starts)
+        seen = set(order)
+        for node in order:
+            yield node
+            fresh = sorted(self.out[node] - seen)
+            seen.update(fresh)
+            order += fresh
 
     def sources(self, ends: Iterable[int]) -> set[int]:
         """Every node whose value may be copied to one of these, with the nodes themselves."""

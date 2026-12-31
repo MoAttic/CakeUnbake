@@ -114,14 +114,12 @@ class Records:
                 self._held(kind.base, seen)
         return seen
 
-    def twins(self, one: str, other: str) -> Iterator[tuple[Place, Place]]:
-        """The fields of two structs that start at the same bit."""
+    def known(self, record: str) -> tuple[Place, ...]:
+        """The places of a struct, or none when its layout is not known. No range of such a struct is ever proven."""
         try:
-            starts = {place.span.start: place for place in self.places(other) if not place.kind}
-            pairs = [(p, starts[p.span.start]) for p in self.places(one) if not p.kind and p.span.start in starts]
+            return self.places(record)
         except Unproven:
-            return
-        yield from pairs
+            return ()
 
 
 def beside(place: Place, slot: Span, places: Iterable[Place]) -> int:

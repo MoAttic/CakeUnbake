@@ -212,6 +212,10 @@ class Expressions(Places):
         if plain in _COPIES | _FILLS and self._moves_block(plain, arguments):
             return Value(result, arguments[0].nodes)
         self.world.direct.add(name)
+        if name in self.world.allocators:
+            return self._given(
+                self.graph.typed(self.graph.node("object", self.scope.name, self.count()), result), result
+            )
         self.pass_arguments(name, arguments)
         return self._given(self.graph.typed(self.graph.node(RETURN, name), result), result)
 

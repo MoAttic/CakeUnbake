@@ -48,9 +48,13 @@ class Program:
     """The pointers of a tree. `files` is each C file with its text and stripped code, `assembly` each other source."""
 
     def __init__(
-        self, files: list[tuple[str, str, str]], assembly: list[tuple[str, str]], include: Sequence[str] = ()
+        self,
+        files: list[tuple[str, str, str]],
+        assembly: list[tuple[str, str]],
+        include: Sequence[str] = (),
+        allocators: frozenset[str] = frozenset(),
     ) -> None:
-        self.world = World(TypeTable())
+        self.world = World(TypeTable(), allocators=allocators)
         self.graph = self.world.graph
         self.lost: list[tuple[frozenset[str], str]] = []
         """The words of each piece of code that could not be followed, and where it stands."""
@@ -321,8 +325,15 @@ class Program:
             linked |= found
         reached_names = {key for _, key in linked}
         loose = sorted(world.bodies - world.direct - reached_names)
-        for number in range(len(world.indirect)):
-            self._link_loose(number, loose)
+        for number, call in enumerate(world.indirect):
+            if not self._is_certain(call.callee):
+                self._link_loose(number, loose)
+
+    def _is_certain(self, callee: tuple[int, ...]) -> bool:
+        """True when everything a pointer may hold is a function named in the tree."""
+        graph = self.graph
+        roots = [n for n in graph.sources(callee) if not graph.back[n] or n in graph.outside]
+        return bool(roots) and all(graph.keys[n][0] == "function" for n in roots)
 
     def _link(self, number: int, key: str) -> None:
         call = self.world.indirect[number]

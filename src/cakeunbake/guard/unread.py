@@ -27,13 +27,13 @@ from cakeunbake.guard.fields import Readers, StructDef, field_note, members, str
 from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
 from cakeunbake.guard.padnames import Member, is_unread_name
 from cakeunbake.guard.source import Hit, line_of, strip
+from cakeunbake.language import for_path
 from cakeunbake.plugin import PluginError
 from cakeunbake.project import Project
 
 UNREAD_TAG = re.compile(r"@unread\b")
 PAD_RULE = "structure.header-pad-struct"
 _WAY = re.compile(rf"{WAY}\d+")
-_ASSEMBLY = frozenset({".s", ".asm", ".vsm", ".inc"})
 
 
 class _Tree:
@@ -48,9 +48,9 @@ class _Tree:
         except PluginError as error:
             raise Unproven(str(error)) from error
         files = [(path.relative_to(project.root).as_posix(), text, code) for path, text, code in read]
-        source = [one for one in files if not one[0].lower().endswith(tuple(_ASSEMBLY))]
+        source = [one for one in files if _is_c(one[0])]
         include = [one.relative_to(project.root).as_posix() for one in project.include]
-        assembly = [(path, text) for path, text, _ in files if path.lower().endswith(tuple(_ASSEMBLY))]
+        assembly = [(path, text) for path, text, _ in files if not _is_c(path)]
         program = Program(source, assembly, include)
         self.layouts = Layouts([one.code for one in program.sources.files], long_bytes)
         self.reach = Reach(program, self.layouts, readers.reads)
@@ -112,6 +112,12 @@ class Slots:
         if member.name != name:
             raise Unproven(f"an unread range is named by its offset, so call it {name}")
         tree.reach.refuse(owner, slot)
+
+
+def _is_c(path: str) -> bool:
+    """True for a file of a language with headers. The others are assembly."""
+    owner = for_path(path)
+    return owner is not None and bool(owner.headers)
 
 
 def unread_name(slot: Field) -> str:
