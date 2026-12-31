@@ -27,10 +27,12 @@ HEADER_TEXT = CLEAN_H.replace("    s32 health;\n", f"    s32 health;\n    {SLOT}
 USE = "player->health = 3;"
 OBJECT = 0x80100000
 """Where the one global `Player` lies, so that it is known what each pointer holds."""
+DUMPS = pytest.mark.parametrize("dumped", [True, False], ids=["dump present", "dump absent"])
+"""A checkout with its ROM dump, and a CI checkout without one. The proof reads no dump, so both judge the same."""
 
 
-def make(tree: Tree, header: str = HEADER_TEXT, source: str = CLEAN_C) -> Path:
-    """The tree with all of its code mapped to source, and no dump."""
+def make(tree: Tree, header: str = HEADER_TEXT, source: str = CLEAN_C, dumped: bool = False) -> Path:
+    """The tree with all of its code mapped to source, with its dump only when `dumped`."""
     build(tree, header, source)
     for table in (tree.root / "versions").glob("*/units.tsv"):
         table.write_text(re.sub(r"(?m)^unmapped/[^\t]*", SOURCE, table.read_text()))
@@ -38,7 +40,8 @@ def make(tree: Tree, header: str = HEADER_TEXT, source: str = CLEAN_C) -> Path:
     write(tree.root, "src/game/main.c", main, owned=False)
     for folder in (tree.root / "versions").iterdir():
         write_symbols(folder, [*read_symbols(folder), Symbol("g_player", OBJECT, 0x40, "data", SOURCE)])
-    tree.dump.unlink()
+    if not dumped:
+        tree.dump.unlink()
     return tree.root
 
 
@@ -69,9 +72,10 @@ def refused(root: Path, why: str) -> None:
     assert dirty(root)["PlayerUpdate"].count(PAD_RULE) == 1
 
 
-def test_a_proven_range_is_no_finding_and_keeps_its_function_exact_without_a_dump(graded_tree: Tree) -> None:
-    root = make(graded_tree)
-    assert not graded_tree.dump.exists()
+@DUMPS
+def test_a_proven_range_is_no_finding_and_keeps_its_function_exact(graded_tree: Tree, dumped: bool) -> None:
+    root = make(graded_tree, dumped=dumped)
+    assert graded_tree.dump.exists() is dumped
     cleared(root)
     project = load(root)
     rows = [{"name": "PlayerUpdate", "source": SOURCE, "state": "exact"}]
@@ -84,8 +88,9 @@ def test_another_struct_with_a_field_at_the_same_offset_does_not_refuse(graded_t
     cleared(make(graded_tree, HEADER_TEXT.replace("void PlayerUpdate", door), source))
 
 
-def test_an_untagged_range_stays_a_finding(graded_tree: Tree) -> None:
-    root = make(graded_tree, HEADER_TEXT.replace(" /* @unread */", ""))
+@DUMPS
+def test_an_untagged_range_stays_a_finding(graded_tree: Tree, dumped: bool) -> None:
+    root = make(graded_tree, HEADER_TEXT.replace(" /* @unread */", ""), dumped=dumped)
     assert len(findings(root)) == 1
     assert "@unread" not in findings(root)[0]
     assert dirty(root) == {"PlayerUpdate": [PAD_RULE]}
@@ -132,10 +137,12 @@ def test_one_bad_range_refuses_every_range_of_its_line(graded_tree: Tree) -> Non
     assert all("call it unreadC" in one for one in found)
 
 
+@DUMPS
 @pytest.mark.parametrize("field", ["s32 lives; /* @unread */", "u8 unread8[4]; /* @unread */"])
-def test_a_tag_on_a_field_that_code_touches_refuses(graded_tree: Tree, field: str) -> None:
+def test_a_tag_on_a_field_that_code_touches_refuses(graded_tree: Tree, field: str, dumped: bool) -> None:
     name = "lives" if "lives" in field else "unread8[1]"
-    refused(make(graded_tree, slot(field), CLEAN_C.replace(USE, f"player->{name} = 3;")), "code names ")
+    source = CLEAN_C.replace(USE, f"player->{name} = 3;")
+    refused(make(graded_tree, slot(field), source, dumped), "code names ")
 
 
 def test_code_that_names_a_range_is_dirty_by_itself() -> None:
