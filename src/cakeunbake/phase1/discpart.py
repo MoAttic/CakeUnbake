@@ -118,9 +118,16 @@ def _repeats(data: bytes) -> bool:
 
 
 def _names(program: bytes, name: str) -> bool:
-    """True when a program holds the file name as a path of its own."""
+    """True when a program holds the file name as a path of its own.
+
+    A name that ends in a dot, such as `4.`, is also how text writes a rank and how a binary table can read. It is a
+    path only behind a folder or device separator, or with its version suffix.
+    """
     wanted = re.escape(name.encode("latin-1"))
-    return re.search(rb"(?:^|[\\/:\x00])" + wanted + rb"(?:;\d+)?(?=\x00)", program, re.I) is not None
+    suffix = rb";\d+" if name.endswith(".") else rb"(?:;\d+)?"
+    path = rb"[\\/:]" + wanted + rb"(?:;\d+)?"
+    bare = rb"(?:^|\x00)" + wanted + suffix
+    return re.search(rb"(?:" + path + rb"|" + bare + rb")(?=\x00)", program, re.I) is not None
 
 
 def _module_rows(span: Span, program: Program, label: str) -> list[Row]:

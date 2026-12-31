@@ -147,6 +147,42 @@ def test_a_false_filler_claim_stops_the_run(
         discpart.partition(raw, given)
 
 
+def filler_with_program_bytes(name: str, tail: bytes) -> tuple[bytes, discpart.Inputs]:
+    """A disc with one filler file, and a boot program that also holds `tail`."""
+    raw = raw_disc({name: b"SJE!" * 8})
+    given = inputs(raw, spec=DiscSpec(filler=(name,), blob_kinds=("music",)))
+    boot = dataclasses.replace(given.programs[0], data=given.programs[0].data + tail)
+    return raw, dataclasses.replace(given, programs=[boot, *given.programs[1:]])
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        b"\x14.\x00\x00\x04\x00\x00\x004.\x00\x00\x04\x00\x00\x00",  # a relocation table of an IOP module
+        b"\x004.\x00\x00\x00\x00\x00\x003.\x00\x00",  # the rank labels of a menu
+    ],
+)
+def test_bytes_that_only_read_as_a_dot_name_leave_the_filler_claim(tail: bytes) -> None:
+    raw, given = filler_with_program_bytes("4.", tail)
+    rows = discpart.partition(raw, given)
+    assert [row.kind for row in rows if row.path == "4."][0] == disc.FILLER
+
+
+@pytest.mark.parametrize(
+    ("name", "tail"),
+    [
+        ("4.", b"\0cdrom0:\\4.\0"),
+        ("4.", b"\0DATA/4.\0"),
+        ("4.", b"\x004.;1\0"),
+        ("MOVIE.PSS", b"\0MOVIE.PSS\0"),
+    ],
+)
+def test_a_program_that_names_a_filler_file_stops_the_run(name: str, tail: bytes) -> None:
+    raw, given = filler_with_program_bytes(name, tail)
+    with pytest.raises(disc.DiscError, match="a program names it"):
+        discpart.partition(raw, given)
+
+
 def entry(exact: bool, **change: object) -> dict[str, Any]:
     made: dict[str, Any] = {
         "path": "MUSIC.PAK",
