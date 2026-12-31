@@ -11,7 +11,7 @@ Rules, by family:
   macros, FAKEMATCH, NON_MATCHING, raw words and `.incbin` in tracked assembly, raw pointer offset casts, byte array
   indexing (`((u8 *)p)[0x10]`), raw hex address casts (`*(s32 *)0x80001234`)
   and void or byte pointer arithmetic.
-- structure: `structure.stub-file` for a C, C++ or header file under two lines of code, bar a header with a function macro.
+- structure: `structure.stub-file` for a file under two lines of code, bar a function macro header.
 - machine names: `style.machine-name` for Ghidra and m2c names (`uVar1`, `local_20`, `param_1`, `unaff_`,
   `extraout_`, `in_a0`, `field_0x10`, `off_10`, `FUN_`, `DAT_`) and a bare MIPS register as a local name.
 - header: a prototype declared by more than one header, a function another unit calls that no header declares,
