@@ -165,17 +165,12 @@ def filler_with_program_bytes(name: str, tail: bytes) -> tuple[bytes, discpart.I
 def test_bytes_that_only_read_as_a_dot_name_leave_the_filler_claim(tail: bytes) -> None:
     raw, given = filler_with_program_bytes("4.", tail)
     rows = discpart.partition(raw, given)
-    assert [row.kind for row in rows if row.path == "4."][0] == disc.FILLER
+    assert next(row.kind for row in rows if row.path == "4.") == disc.FILLER
 
 
 @pytest.mark.parametrize(
     ("name", "tail"),
-    [
-        ("4.", b"\0cdrom0:\\4.\0"),
-        ("4.", b"\0DATA/4.\0"),
-        ("4.", b"\x004.;1\0"),
-        ("MOVIE.PSS", b"\0MOVIE.PSS\0"),
-    ],
+    [("4.", b"\0cdrom0:\\4.\0"), ("4.", b"\0DATA/4.\0"), ("4.", b"\x004.;1\0"), ("MOVIE.PSS", b"\0MOVIE.PSS\0")],
 )
 def test_a_program_that_names_a_filler_file_stops_the_run(name: str, tail: bytes) -> None:
     raw, given = filler_with_program_bytes(name, tail)
