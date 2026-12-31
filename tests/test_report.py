@@ -269,6 +269,25 @@ def test_the_weights_of_a_binary_with_blobs_and_without() -> None:
     assert floor_percent(Fraction(12, 92)) == 13.04
 
 
+@pytest.mark.parametrize(
+    ("code", "data", "blobs", "exact"),
+    [
+        ((0, 0, 100), (0, 0, 0), (0, 0), Fraction(0)),
+        ((50, 0, 100), (0, 0, 0), (0, 0), Fraction(1, 2)),
+        ((100, 0, 100), (0, 0, 0), (0, 0), Fraction(1)),
+        ((50, 0, 100), (0, 0, 0), (100, 100), Fraction(48, 88)),
+        ((0, 0, 0), (5, 0, 10), (0, 0), Fraction(1, 2)),
+        ((0, 0, 0), (0, 0, 0), (0, 0), Fraction(0)),
+    ],
+)
+def test_an_empty_bucket_is_no_progress_and_weighs_nothing(
+    code: tuple[int, int, int], data: tuple[int, int, int], blobs: tuple[int, int], exact: Fraction
+) -> None:
+    cart = _cart("us", rom_size=1000, code=code, data=data, functions=(0, 0, 0), blobs=blobs, sha256="a" * 64)
+    score = version_score(cart)
+    assert (score.exact, score.reach) == (exact, exact)
+
+
 def test_the_container_weighs_nothing(tmp_path: Path) -> None:
     cart = _cart("us", rom_size=10, code=(1, 0, 2), data=(1, 0, 1), functions=(1, 0, 2), blobs=(0, 0), sha256="a" * 64)
     heavy = {**cart, "rom_size": 10**9, "container": {"total": 10**9}}

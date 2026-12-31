@@ -43,7 +43,7 @@ Code, data and blobs each read 0 to 100% on their own, then weigh by one of two 
 | With blobs | 80% | 12% | 8% |
 | Without blobs | 80/92 (86.96%) | 12/92 (13.04%) | 0 |
 
-The `all` row is the plain mean of the version scores. The first figure counts clean exact bytes, and the figure after `~` counts every byte that matches. A bucket of no bytes has nothing left to match and counts as whole. The arithmetic is exact and only the shown figure is floored.
+The `all` row is the plain mean of the version scores. The first figure counts clean exact bytes, and the figure after `~` counts every byte that matches. A bucket of no bytes is no progress: it weighs nothing, the other buckets share its weight in the ratio of theirs, and its own row and report percentages read 0.00%. A version with no bytes in any bucket scores 0.00%. The arithmetic is exact and only the shown figure is floored.
 
 `cakeunbake history` shows the same score. A snapshot of `progress.json` without `container` bytes is not scored, and the table names how many there are.
 

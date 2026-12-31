@@ -5,7 +5,8 @@ and linker bytes) weighs nothing. Dead and unreferenced code stays in code. A bi
 data 12 and blobs 8. A binary without blobs weighs code 80/92 and data 12/92. A project is the plain mean of its
 versions. All arithmetic is exact, and a percentage is floored only when it is shown.
 
-A bucket of no bytes holds nothing left to match, so its share is whole.
+A bucket of no bytes is no progress: it weighs nothing, and the other buckets share the whole in the ratio of their
+weights. A version with no bytes in any bucket scores nothing.
 """
 
 from __future__ import annotations
@@ -17,10 +18,8 @@ from typing import Any
 
 FILL_KINDS = frozenset({"padding", "fill"})
 """The kinds of a decoded blob entry that can be alignment fill."""
-ASSET_WEIGHTS = (Fraction(80, 100), Fraction(12, 100), Fraction(8, 100))
-"""The weights of code, data and blobs of a binary that carries blobs."""
-EXECUTABLE_WEIGHTS = (Fraction(80, 92), Fraction(12, 92))
-"""The weights of code and data of a binary without blobs."""
+WEIGHTS = (Fraction(80, 100), Fraction(12, 100), Fraction(8, 100))
+"""The weights of code, data and blobs."""
 
 
 @dataclass(frozen=True)
@@ -60,23 +59,24 @@ class Score:
     reach: Fraction
 
 
-def _weigh(weights: tuple[Fraction, ...], parts: list[tuple[int, int]]) -> Fraction:
-    shares = (Fraction(done, total) if total else Fraction(1) for done, total in parts)
-    return sum((w * s for w, s in zip(weights, shares, strict=True)), Fraction(0))
+def _weigh(parts: list[tuple[int, int]]) -> Fraction:
+    held = [(w, Fraction(done, total)) for w, (done, total) in zip(WEIGHTS, parts, strict=True) if total]
+    if not held:
+        return Fraction(0)
+    return sum((w * s for w, s in held), Fraction(0)) / sum((w for w, _ in held), Fraction(0))
 
 
 def version_score(cart: dict[str, Any]) -> Score:
     """The weighted score of one `progress.json` cart."""
     code, data, blobs = cart["code"], cart["data"], cart["blobs"]
-    exact = [(int(code["exact"]), int(code["total"])), (int(data["exact"]), int(data["total"]))]
-    fuzzy = [int(code["fuzzy"]), int(data["fuzzy"])]
-    weights: tuple[Fraction, ...] = EXECUTABLE_WEIGHTS
-    if int(blobs["total"]):
-        exact.append((int(blobs["decoded"]), int(blobs["total"])))
-        fuzzy.append(int(blobs["estimate"]))
-        weights = ASSET_WEIGHTS
+    exact = [
+        (int(code["exact"]), int(code["total"])),
+        (int(data["exact"]), int(data["total"])),
+        (int(blobs["decoded"]), int(blobs["total"])),
+    ]
+    fuzzy = [int(code["fuzzy"]), int(data["fuzzy"]), int(blobs["estimate"])]
     reach = [(done + more, total) for (done, total), more in zip(exact, fuzzy, strict=True)]
-    return Score(_weigh(weights, exact), _weigh(weights, reach))
+    return Score(_weigh(exact), _weigh(reach))
 
 
 def overall(carts: Sequence[dict[str, Any]]) -> Score:

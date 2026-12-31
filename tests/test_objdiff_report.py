@@ -49,6 +49,13 @@ def test_build_objdiff_report_schema_v2() -> None:
     assert by_cat["sdk"]["measures"]["complete_units"] == 1
 
 
+def test_an_objdiff_report_of_no_bytes_reads_no_progress() -> None:
+    report = build_objdiff_report([], [])
+    percents = {k: v for k, v in report["measures"].items() if k.endswith("_percent")}
+    assert percents
+    assert set(percents.values()) == {0.0}
+
+
 def test_report_command_writes_objdiff_file(n64_tree: Tree) -> None:
     root = n64_tree.root
     seed_n64_map(n64_tree)

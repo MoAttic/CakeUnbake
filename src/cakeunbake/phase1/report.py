@@ -302,7 +302,7 @@ def measure(
 
 
 def _pct(part: int, total: int) -> float:
-    return 100.0 if total == 0 else round(part / total * 100.0, 4)
+    return round(part / total * 100.0, 4) if total else 0.0
 
 
 def _fn_fuzzy_percent(state: str, score: float) -> float:
@@ -333,7 +333,7 @@ def _measures_dict(
     total_units: int,
     complete_units: int,
 ) -> dict[str, Any]:
-    fuzzy = 100.0 if total_code == 0 else round(fuzzy_weighted / total_code, 4)
+    fuzzy = round(fuzzy_weighted / total_code, 4) if total_code else 0.0
     return {
         "fuzzy_match_percent": fuzzy,
         "total_code": str(total_code),

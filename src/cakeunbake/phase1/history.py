@@ -18,7 +18,6 @@ from typing import Any
 from cakeunbake.phase1.weighted import Score, floor_percent, overall
 from cakeunbake.project import ProjectError
 
-WHOLE = 100.0
 
 
 def _floor_pct(part: int, total: int) -> float:
@@ -59,8 +58,7 @@ class Metrics:
 
     @property
     def blobs_pct(self) -> float:
-        """A bucket of no bytes has nothing left to match, so it reads whole."""
-        return _floor_pct(self.blobs_decoded, self.blobs_total) if self.blobs_total else WHOLE
+        return _floor_pct(self.blobs_decoded, self.blobs_total)
 
 
 @dataclass(frozen=True)
