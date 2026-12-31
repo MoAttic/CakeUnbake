@@ -1,5 +1,6 @@
 name: Report
-# The one upload of the objdiff reports of a decomp. A decomp calls it from its CI after its check. On a push to
+# The one upload of the objdiff reports of a decomp. A decomp calls it from its CI as a job that waits for no
+# other: the reports are tracked files, so a red lint does not hold them back. On a push to
 # main it uploads one artifact per version of cakeunbake.toml, named <version>_report and holding report.json, the
 # tracked report-<version>.json that `cakeunbake report` wrote. A runner has no dump, so it measures nothing.
 on:

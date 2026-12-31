@@ -21,11 +21,10 @@ These keys sit in the `[report]` table of `cakeunbake.toml`.
 
 The overview image, the maps and the reports sit in `docs_dir`. It is `docs/Artifacts` unless the project file names another folder.
 
-`cakeunbake report` is the one writer of the objdiff `report-<version>.json`. A decomp uploads its reports with one CI job that MUST call the shared workflow at a pinned commit, after its check:
+`cakeunbake report` is the one writer of the objdiff `report-<version>.json`. A decomp uploads its reports with one CI job that MUST call the shared workflow at a pinned commit. It waits for no other job, since the reports are tracked files:
 
 ```yaml
 report:
-  needs: check
   if: github.server_url == 'https://github.com'
   uses: MoAttic/CakeUnbake/.github/workflows/report.yml@<commit>
 ```
