@@ -44,11 +44,11 @@ from typing import Any
 
 from cakeunbake.guard.cheats import TaintCache
 from cakeunbake.guard.lint import tree_cache
-from cakeunbake.guard.source import definitions, strip
 from cakeunbake.phase1.bars import LABEL, linking_row, row, score_row
 from cakeunbake.phase1.decoded import program_blobs
 from cakeunbake.phase1.grade import grade
 from cakeunbake.phase1.known import known_of
+from cakeunbake.phase1.lines import Lines
 from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
 from cakeunbake.phase1.padding import container_bucket, program_padding
@@ -99,38 +99,12 @@ def _required(path: Path, what: str) -> Path:
     return path
 
 
-# A signature that a conditional directive closes: each branch names one function and the body follows the #endif.
-_BRANCH_SIGNATURE = re.compile(
-    r"^[A-Za-z_][\w \t*]*?[ \t*](?P<name>[A-Za-z_]\w*)[ \t]*\([^;{}#=]*\)[ \t]*\n(?=[ \t]*#[ \t]*(?:else|elif|endif)\b)",
-    re.M,
-)
-
-
-class _Lines:
-    """The line of each function definition in a tracked source, read once per file."""
-
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self.files: dict[str, dict[str, int]] = {}
-
-    def of(self, source: str, name: str) -> int:
-        if source not in self.files:
-            path = self.root / source
-            text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
-            code = strip(text)
-            found = {d.name: d.line for d in definitions(code) if d.body}
-            for head in _BRANCH_SIGNATURE.finditer(code):
-                found.setdefault(head["name"], code.count("\n", 0, head.start("name")) + 1)
-            self.files[source] = found
-        return self.files[source].get(name, 0)
-
-
 class MeasureCache:
     """What every version of one report run shares: the clean source taints and the function lines per source."""
 
     def __init__(self, root: Path, taints: TaintCache) -> None:
         self.taints = taints
-        self.lines = _Lines(root)
+        self.lines = Lines(root)
 
 
 def _packed_rom(

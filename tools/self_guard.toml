@@ -129,7 +129,7 @@ uses = ["base", "lint", "plugin", "source"]
 name = "phase1"
 files = [
     "phase1/bars.py", "phase1/coverage.py", "phase1/decoded.py", "phase1/disc.py", "phase1/disccart.py", "phase1/discmodules.py", "phase1/discpart.py", "phase1/grade.py", "phase1/history.py",
-    "phase1/known.py", "phase1/link.py",
+    "phase1/known.py", "phase1/lines.py", "phase1/link.py",
     "phase1/linked.py", "phase1/load.py", "phase1/padding.py", "phase1/report.py", "phase1/restoration.py", "phase1/spans.py",
     "phase1/verify.py", "phase1/weighted.py",
 ]

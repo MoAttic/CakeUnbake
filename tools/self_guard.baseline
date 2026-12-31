@@ -84,7 +84,7 @@ clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 222
 clean.file-lines src/cakeunbake/guard/lint.py 174
 clean.file-lines src/cakeunbake/guard/spec.py 331
-clean.file-lines src/cakeunbake/phase1/report.py 272
+clean.file-lines src/cakeunbake/phase1/report.py 257
 clean.file-lines tests/test_guard.py 531
 clean.file-lines tests/test_spec.py 177
 clean.function-lines src/cakeunbake/cli.py 27
@@ -181,7 +181,7 @@ clean.repeated-literal src/cakeunbake/phase1/coverage.py 3
 clean.repeated-literal src/cakeunbake/phase1/history.py 3
 clean.repeated-literal src/cakeunbake/phase1/linked.py 1
 clean.repeated-literal src/cakeunbake/phase1/model.py 19
-clean.repeated-literal src/cakeunbake/phase1/report.py 118
+clean.repeated-literal src/cakeunbake/phase1/report.py 117
 clean.repeated-literal src/cakeunbake/phase1/weighted.py 1
 clean.repeated-literal src/cakeunbake/project.py 14
 clean.repeated-literal src/cakeunbake/recipe/steps.py 30
