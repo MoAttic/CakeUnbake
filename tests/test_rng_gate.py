@@ -21,7 +21,7 @@ def test_a_located_generator_closes_phase_two(n64_tree: Tree) -> None:
     build_tree(n64_tree)
     got = states_of(n64_tree)
     assert got[2].done
-    assert "0 unlocated random generator names" in got[2].detail
+    assert "0 unlocated generator names" in got[2].detail
 
 
 @pytest.mark.parametrize(
@@ -37,7 +37,7 @@ def test_an_unlocated_generator_holds_the_native_port_shut(n64_tree: Tree, table
     retable(n64_tree, table)
     got = states_of(n64_tree)
     assert not got[2].done
-    assert f"{count} unlocated random generator names" in got[2].detail
+    assert f"{count} unlocated generator names" in got[2].detail
     assert run_cli(n64_tree, "phase", "--unlock", "recomp") == 0
     assert run_cli(n64_tree, "phase", "--unlock", "native") == 1
 

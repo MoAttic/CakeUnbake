@@ -116,7 +116,7 @@ uses = ["base", "binary", "model", "plugin"]
 
 [[module]]
 name = "lint"
-files = ["guard/lint.py", "guard/ratchet.py", "guard/rng.py"]
+files = ["guard/lint.py", "guard/ratchet.py"]
 uses = ["dig", "plugin", "source"]
 
 [[module]]
@@ -146,7 +146,7 @@ uses = ["model", "pipeline", "plugin", "source"]
 
 [[module]]
 name = "gates"
-files = ["guard/phase.py", "guard/readme.py", "guard/umbrella.py"]
+files = ["guard/phase.py", "guard/readme.py", "guard/rng.py", "guard/umbrella.py"]
 uses = ["base", "lint", "model", "pages", "phase1", "pipeline", "plugin", "program", "recipe", "source"]
 
 [[module]]

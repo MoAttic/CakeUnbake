@@ -212,7 +212,7 @@ def phases(project: Project, plugin: ConsolePlugin, recipes: list[Path]) -> list
     by_rule = Counter(f.rule for f in report.findings)
     names = sum(report.counts.values()) + placeholder_symbols
     raw_files = by_rule["naming.raw-file"] + raw_units
-    counted = {"placeholders": names, "raw filenames": raw_files, "unlocated random generator names": unlocated(project)}
+    counted = {"placeholders": names, "raw filenames": raw_files, "unlocated generator names": unlocated(project)}
     counted |= {label: by_rule[rule] for label, rule in RECREATE_RULES if rule != "naming.raw-file"}
     held = len(report.findings) - len(report.errors)
     out.append(
