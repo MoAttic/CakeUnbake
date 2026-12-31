@@ -233,10 +233,7 @@ def hardware_asm(project: Project) -> frozenset[str]:
 
 
 def tree_cache(project: Project) -> TaintCache:
-    """What the files of a tree tell each other: includes, macros, and what the source reads.
-
-    It holds once no version has an unmapped unit left. Until then a reader may be a function not written yet.
-    """
+    """What the files of a tree tell each other. A map with an unmapped unit left may still hide a reader."""
     maps = [project.version_dir(v.name) / "units.tsv" for v in project.versions]
     complete = bool(maps) and all(m.is_file() and "unmapped/" not in m.read_text(encoding="utf-8") for m in maps)
     sources, missing = all_sources(project, tracked_sources(project))
