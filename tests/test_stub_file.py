@@ -12,7 +12,6 @@ from cakeunbake.project import load
 from cakeunbake_n64 import plugin as n64
 
 
-
 @pytest.mark.parametrize("header", [False, True])
 def test_a_stub_file_has_fewer_than_two_lines_of_code(header: bool) -> None:
     assert "one line" in stub_reason("void F(void) { }\n", header)
