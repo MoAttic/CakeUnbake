@@ -82,7 +82,7 @@ clean.duplicate-code src/cakeunbake/language.py 5
 clean.duplicate-code src/cakeunbake/plugin.py 5
 clean.file-lines src/cakeunbake/codecs/rnc.py 60
 clean.file-lines src/cakeunbake/guard/cheats.py 240
-clean.file-lines src/cakeunbake/guard/lint.py 177
+clean.file-lines src/cakeunbake/guard/lint.py 175
 clean.file-lines src/cakeunbake/guard/spec.py 331
 clean.file-lines src/cakeunbake/phase1/report.py 292
 clean.file-lines tests/test_bulletproof.py 2
