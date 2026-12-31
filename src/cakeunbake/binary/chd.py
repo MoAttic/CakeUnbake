@@ -87,10 +87,10 @@ class Chd:
         is_dvd = any(tag == DVD_TAG for tag, _ in entries)
         if bool(cd) == is_dvd:
             raise ChdError("the file is neither a CD nor a DVD image")
-        if self.header.unit != (USER if is_dvd else FRAME):
-            raise ChdError(f"units of {self.header.unit} bytes do not fit the disc type")
         self.is_dvd = is_dvd
         self.tracks = [Track(1, DVD, USER, self.header.logical // USER, 0)] if is_dvd else _cd_tracks(cd)
+        if self.header.unit != (USER if is_dvd else FRAME):
+            raise ChdError(f"units of {self.header.unit} bytes do not fit the disc type")
 
     def hunk(self, index: int) -> bytes:
         """One hunk, checked against its CRC."""
