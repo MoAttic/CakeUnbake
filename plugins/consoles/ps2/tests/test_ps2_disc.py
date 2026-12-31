@@ -148,10 +148,10 @@ def test_a_false_filler_claim_stops_the_run(
 
 
 def filler_with_program_bytes(name: str, tail: bytes) -> tuple[bytes, discpart.Inputs]:
-    """A disc with one filler file, and a boot program that also holds `tail`."""
+    """A disc with one filler file, and a boot program whose last bytes are `tail`."""
     raw = raw_disc({name: b"SJE!" * 8})
     given = inputs(raw, spec=DiscSpec(filler=(name,), blob_kinds=("music",)))
-    boot = dataclasses.replace(given.programs[0], data=given.programs[0].data + tail)
+    boot = dataclasses.replace(given.programs[0], data=given.programs[0].data[: -len(tail)] + tail)
     return raw, dataclasses.replace(given, programs=[boot, *given.programs[1:]])
 
 
