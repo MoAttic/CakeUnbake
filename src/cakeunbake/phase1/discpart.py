@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import pairwise
 from pathlib import Path
@@ -55,7 +55,7 @@ class Inputs:
 
     spec: DiscSpec
     programs: Sequence[Program]
-    splits: dict[str, object]
+    splits: Mapping[str, object]
     decoded: list[object]
 
 
@@ -163,6 +163,13 @@ def _with_envelope(span: Span, rows: list[Row]) -> list[Row]:
     return [*rows, *holes]
 
 
+def _with_credit(row: Row, count: int, *, is_exact: bool) -> Row:
+    """The row with `count` more bytes, decoded when an encoder proves them and else an estimate."""
+    if is_exact:
+        return replace(row, decoded=row.decoded + count)
+    return replace(row, estimate=row.estimate + count)
+
+
 class _Partition:
     def __init__(self, volume: bytes, inputs: Inputs) -> None:
         self.volume = volume
@@ -247,11 +254,7 @@ class _Partition:
                 raise DiscError(f"blobs-decoded.json {path}: the span is no blob of its own on the disc")
             taken.append((start, end))
             count = self.named_bytes(entry, path, start)
-            row = rows[held]
-            if entry.values[EXACT]:
-                rows[held] = replace(row, decoded=row.decoded + count)
-            else:
-                rows[held] = replace(row, estimate=row.estimate + count)
+            rows[held] = _with_credit(rows[held], count, is_exact=entry.values[EXACT] is True)
         return rows
 
     def entry_at(self, item: object) -> tuple[Part, str, int]:
