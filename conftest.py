@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -351,23 +350,18 @@ def seed_ps2_build(tree: Tree) -> None:
     seed_build(tree, "SLUS_000.01", ps2_elf(), PS2_ROWS, [[PS2_RODATA, PS2_RODATA + 8]])
 
 
-PROOF_SCRIPT = """import sys
-from pathlib import Path
-
-source, name = sys.argv[1], sys.argv[2]
-data = bytearray(Path(source).read_bytes())
-if "BadName" in Path("versions/us/symbols.tsv").read_text():
-    data[0x1000] ^= 1
-out = Path("build/us")
-out.mkdir(parents=True, exist_ok=True)
-(out / name).write_bytes(bytes(data))
-(out / "functions.tsv").write_text(
-    "name\\taddress\\tsize\\tunit\\tstate\\tscore\\tsource\\treason\\n"
-    "func_80000400\\t0x80000400\\t32\\tgame/player.c\\texact\\t1.000\\tsrc/game/player.c\\t\\n"
-)
-(out / "data-exact.json").write_text("[]\\n")
-with Path("build/own-build.log").open("a") as log:
-    log.write("built\\n")
+# A shell script, for every proof starts it anew and an interpreter's start alone is a large part of a test's CPU budget.
+PROOF_SCRIPT = """set -eu
+mkdir -p build/us
+cp "$1" "build/us/$2"
+symbols=$(cat versions/us/symbols.tsv)
+case $symbols in *BadName*) printf x >>"build/us/$2" ;; esac
+{
+    printf 'name\\taddress\\tsize\\tunit\\tstate\\tscore\\tsource\\treason\\n'
+    printf 'func_80000400\\t0x80000400\\t32\\tgame/player.c\\texact\\t1.000\\tsrc/game/player.c\\t\\n'
+} >build/us/functions.tsv
+echo '[]' >build/us/data-exact.json
+echo built >>build/own-build.log
 """
 
 
@@ -375,8 +369,6 @@ def seed_proof(tree: Tree) -> None:
     """A `[proof] command` that writes the cartridge back, but a wrong image once a symbol is named BadName."""
     tools = tree.root / "tools"
     tools.mkdir(exist_ok=True)
-    (tools / "own_build.py").write_text(PROOF_SCRIPT)
+    (tools / "own_build.sh").write_text(PROOF_SCRIPT)
     with open(tree.root / "cakeunbake.toml", "a") as handle:
-        handle.write(
-            f'\n[proof]\ncommand = ["{sys.executable}", "-IS", "tools/own_build.py", "{tree.dump}", "us.z64"]\n'
-        )
+        handle.write(f'\n[proof]\ncommand = ["/bin/sh", "tools/own_build.sh", "{tree.dump}", "us.z64"]\n')

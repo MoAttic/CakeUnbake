@@ -336,7 +336,7 @@ def test_renameproof_runs_the_tree_own_build(n64_tree: Tree) -> None:
     root = n64_tree.root
     seed_proof(n64_tree)
     project = load(root)
-    assert project.proof == (sys.executable, "-IS", "tools/own_build.py", str(n64_tree.dump), "us.z64")
+    assert project.proof == ("/bin/sh", "tools/own_build.sh", str(n64_tree.dump), "us.z64")
     append(root / "recipes" / "main.toml", Step("name", {"from": "func_80000420", "to": "PlayerHelper"}))
     lines = renameproof(project, n64, root / "recipes" / "main.toml")
     assert lines[-1].startswith("renameproof us: ")
