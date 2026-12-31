@@ -38,6 +38,8 @@ class Abi:
     little: bool
     pointer_bits: int
     register_bits: int
+    long_bits: int
+    """The width the console compilers give a C `long`."""
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,7 @@ class ConsolePlugin:
     name = ""
     title = ""
     hash_algorithm = "sha256"
-    abi = Abi("", "", True, 32, 32)
+    abi = Abi("", "", True, 32, 32, 32)
     families: ClassVar[dict[str, tuple[str, ...]]] = {}
     asflags: tuple[str, ...] = ()
     libraries: tuple[Library, ...] = ()

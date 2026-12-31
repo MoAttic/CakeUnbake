@@ -1,4 +1,4 @@
-"""Where a field sits in its struct, as a 32 bit MIPS compiler lays it out.
+"""Where a field sits in its struct, as a MIPS compiler with 32 bit pointers lays it out.
 
 The answer comes from the type definitions of the tree alone. Anything this cannot read for certain raises
 `Unproven`: a bitfield, an attribute, a conditional inside a body, an unknown type or size, or two definitions of one
@@ -19,10 +19,11 @@ from cakeunbake.guard.source import closing_brace
 POINTER = 4
 
 
-def _builtin_sizes() -> dict[str, int]:
-    """The bytes of each arithmetic type name a console tree uses."""
+def _builtin_sizes(long_bytes: int) -> dict[str, int]:
+    """The bytes of each arithmetic type name a console tree uses, with the bytes its compiler gives a `long`."""
     sizes = {"char": 1, "uchar": 1, "u_char": 1, "byte": 1, "short": 2, "ushort": 2, "u_short": 2}
-    sizes |= dict.fromkeys(("int", "long", "uint", "u_int", "ulong", "u_long", "size_t", "float"), 4)
+    sizes |= dict.fromkeys(("int", "uint", "u_int", "size_t", "float"), 4)
+    sizes |= dict.fromkeys(("long", "ulong", "u_long"), long_bytes)
     sizes |= {"long long": 8, "double": 8}
     for bits in (8, 16, 32, 64):
         for stem in ("u", "s", "vu", "vs"):
@@ -31,7 +32,6 @@ def _builtin_sizes() -> dict[str, int]:
     return sizes | {"f32": 4, "f64": 8, "intptr_t": 4, "uintptr_t": 4}
 
 
-_SIZES = _builtin_sizes()
 _QUALIFIERS = frozenset({"const", "volatile", "static", "struct", "union", "enum"})
 _TYPEDEF = re.compile(
     r"\btypedef\s+(?P<base>[A-Za-z_][\w \t\n]*?)(?P<stars>[\s*]+)(?P<name>[A-Za-z_]\w*)\s*(?P<dims>(?:\[[^\]]*\]\s*)*);"
@@ -71,7 +71,8 @@ class Shape:
 class Layouts:
     """The sizes of the types that a tree defines. `files` is each file's stripped code."""
 
-    def __init__(self, files: list[str]) -> None:
+    def __init__(self, files: list[str], long_bytes: int) -> None:
+        self._sizes = _builtin_sizes(long_bytes)
         self._bodies: dict[str, list[tuple[bool, str]]] = {}
         self._aliases: dict[str, set[tuple[str, int, str]]] = {}
         self._enums: set[str] = set()
@@ -108,8 +109,8 @@ class Layouts:
 
     def shape(self, name: str) -> Shape:
         """The size, alignment and fields of a named type."""
-        if name in _SIZES:
-            return Shape(_SIZES[name], _SIZES[name])
+        if name in self._sizes:
+            return Shape(self._sizes[name], self._sizes[name])
         if name in self._shapes:
             known = self._shapes[name]
             if known is None:

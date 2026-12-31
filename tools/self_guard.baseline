@@ -36,7 +36,7 @@ clean.cognitive src/cakeunbake/guard/lint.py 56
 clean.cognitive src/cakeunbake/guard/phase.py 12
 clean.cognitive src/cakeunbake/guard/ratchet.py 21
 clean.cognitive src/cakeunbake/guard/readme.py 14
-clean.cognitive src/cakeunbake/guard/romcheck.py 28
+clean.cognitive src/cakeunbake/guard/romcheck.py 5
 clean.cognitive src/cakeunbake/guard/shadow.py 14
 clean.cognitive src/cakeunbake/guard/source.py 17
 clean.cognitive src/cakeunbake/guard/spec.py 51
@@ -67,7 +67,7 @@ clean.cyclomatic src/cakeunbake/guard/lint.py 62
 clean.cyclomatic src/cakeunbake/guard/phase.py 59
 clean.cyclomatic src/cakeunbake/guard/ratchet.py 7
 clean.cyclomatic src/cakeunbake/guard/readme.py 48
-clean.cyclomatic src/cakeunbake/guard/romcheck.py 10
+clean.cyclomatic src/cakeunbake/guard/romcheck.py 3
 clean.cyclomatic src/cakeunbake/guard/shadow.py 19
 clean.cyclomatic src/cakeunbake/guard/source.py 4
 clean.cyclomatic src/cakeunbake/guard/spec.py 36

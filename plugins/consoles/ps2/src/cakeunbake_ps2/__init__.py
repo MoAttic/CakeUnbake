@@ -23,7 +23,7 @@ class Ps2Plugin(ConsolePlugin):
     title = "PlayStation 2"
     hash_algorithm = "sha256"
     report_kind = "disc"
-    abi = Abi(name="eabi", processor="r5900", little=True, pointer_bits=32, register_bits=128)
+    abi = Abi(name="eabi", processor="r5900", little=True, pointer_bits=32, register_bits=128, long_bits=64)
     families: ClassVar[dict[str, tuple[str, ...]]] = {
         "ee-gcc": ("-G0", "-EL", "-mips3", "-mcpu=r5900", "-mabi=eabi"),
         "gcc": ("-G0", "-EL", "-march=r5900", "-mabi=eabi", "-fno-PIC", "-mno-abicalls"),

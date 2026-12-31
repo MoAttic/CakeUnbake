@@ -41,15 +41,15 @@ A pad is a field not found yet, whatever name it takes. The rule `structure.head
 
 A slot that the original never touches holds no field to find. Declare it with `@unread` in the comment on its line or right above it. It is then no finding and demotes no function, but only while every check below holds. A refused slot stays a finding, and the finding says why.
 
-- The tree is all source, and every version has its dump here at its hash.
+- The tree is all source, and every version names its hash and has its dump here. The console plugin unpacks the dump, the program must have that hash, and every code byte must be in it, not packed.
 - The struct is named and defined once. Neither it nor the field is a union or written inside another struct.
 - The field stands alone on its line, no code names it, and no named array stands right before it.
 - No code casts a pointer of the type to bytes or to a number.
 - The offset follows from the type definitions. A bitfield, an attribute, a conditional in a body or an unknown type refuses.
 - No function that can hold the struct has a load, store or address immediate at the offset, in any ROM. Those are the functions that name the type or a field, global or function declared with it, their callees that take a `void *` or byte pointer, and the callers of those that some version's `symbols.tsv` does not hold. Such a function with no code and no caller refuses.
-- No code forms an absolute address inside the slot of a declared object. The object is in `symbols.tsv` with a size that fits the type.
+- No code forms an absolute or `$gp` relative address inside the slot of a declared object. The object is in `symbols.tsv` with a size that fits the type.
 
-The pointer may be passed by type as far as it likes. Addresses are checked only for a global declared with the type itself, not for one that holds it as a member. The check does not follow it further than that: a pointer held as `void *` and walked elsewhere, an offset computed in a register, a `$gp` relative access, DMA and a whole struct copy or clear are not seen. Tag a slot only when none of these touches it.
+The pointer may be passed by type as far as it likes. Addresses are checked only for a global declared with the type itself, not for one that holds it as a member. The check does not follow it further than that: a pointer held as `void *` and walked elsewhere, an offset computed in a register, a `$gp` relative access of a cartridge program, DMA and a whole struct copy or clear are not seen. Tag a slot only when none of these touches it.
 
 A checkout without the dumps clears nothing, so set a budget from a checkout that has them.
 

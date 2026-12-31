@@ -30,6 +30,7 @@ from cakeunbake.guard.source import Definition, definitions, line_of, strip
 from cakeunbake.project import Project
 
 UNREAD_TAG = re.compile(r"@unread\b")
+_BYTE_BITS = 8
 
 _NAME = re.compile(r"[A-Za-z_]\w*")
 _BITS = (
@@ -146,7 +147,8 @@ class Slots:
             read = self._readers.tree()
             if read is None:
                 raise Unproven("code is still assembly, so a reader of the slot may still be missing")
-            tree = _Tree(Layouts([code for _, code in read]))
+            long_bytes = self._roms.console().abi.long_bits // _BYTE_BITS
+            tree = _Tree(Layouts([code for _, code in read], long_bytes))
             for path, code in read:
                 tree.read(path.relative_to(self._root).as_posix(), code)
             self._tree = tree

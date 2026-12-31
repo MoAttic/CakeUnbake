@@ -38,7 +38,7 @@ class N64Plugin(ConsolePlugin):
     name = "n64"
     title = "Nintendo 64"
     hash_algorithm = "sha1"
-    abi = Abi(name="o32", processor="vr4300", little=False, pointer_bits=32, register_bits=64)
+    abi = Abi(name="o32", processor="vr4300", little=False, pointer_bits=32, register_bits=64, long_bits=32)
     families: ClassVar[dict[str, tuple[str, ...]]] = {
         "ido": ("-c", "-G0", "-non_shared", "-mips2", "-Xcpluscomm"),
         "gcc": ("-G0", "-mips3", "-mgp32", "-mfp32", "-EB", "-mabi=32", "-fno-PIC", "-mno-abicalls"),

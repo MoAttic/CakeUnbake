@@ -17,7 +17,7 @@ from cakeunbake.project import Toolchain
 class FakeConsole(ConsolePlugin):
     name = "toy"
     title = "Toy Box"
-    abi = Abi("plain", "toy1", True, 32, 32)
+    abi = Abi("plain", "toy1", True, 32, 32, 32)
     families: ClassVar[dict[str, tuple[str, ...]]] = {"toycc": ("-mtoy",)}
     asflags: tuple[str, ...] = ("-mtoyas",)
 
