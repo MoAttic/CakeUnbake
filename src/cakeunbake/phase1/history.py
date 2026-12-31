@@ -19,7 +19,6 @@ from cakeunbake.phase1.weighted import Score, floor_percent, overall
 from cakeunbake.project import ProjectError
 
 
-
 def _floor_pct(part: int, total: int) -> float:
     return (10000 * int(part) // int(total)) / 100 if total else 0.0
 
@@ -58,6 +57,7 @@ class Metrics:
 
     @property
     def blobs_pct(self) -> float:
+        """A bucket of no bytes is no progress, so it reads 0."""
         return _floor_pct(self.blobs_decoded, self.blobs_total)
 
 

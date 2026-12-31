@@ -143,7 +143,7 @@ clean.magic-number src/cakeunbake/phase1/history.py 5
 clean.magic-number src/cakeunbake/phase1/link.py 12
 clean.magic-number src/cakeunbake/phase1/linked.py 13
 clean.magic-number src/cakeunbake/phase1/model.py 3
-clean.magic-number src/cakeunbake/phase1/report.py 18
+clean.magic-number src/cakeunbake/phase1/report.py 16
 clean.magic-number src/cakeunbake/phase1/weighted.py 2
 clean.magic-number src/cakeunbake/pipeline.py 1
 clean.magic-number src/cakeunbake/recipe/steps.py 2
@@ -182,7 +182,7 @@ clean.repeated-literal src/cakeunbake/phase1/history.py 3
 clean.repeated-literal src/cakeunbake/phase1/linked.py 1
 clean.repeated-literal src/cakeunbake/phase1/model.py 19
 clean.repeated-literal src/cakeunbake/phase1/report.py 118
-clean.repeated-literal src/cakeunbake/phase1/weighted.py 2
+clean.repeated-literal src/cakeunbake/phase1/weighted.py 1
 clean.repeated-literal src/cakeunbake/project.py 14
 clean.repeated-literal src/cakeunbake/recipe/steps.py 30
 clean.repeated-literal src/cakeunbake/tsv.py 1
