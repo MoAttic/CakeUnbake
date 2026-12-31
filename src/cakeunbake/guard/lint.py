@@ -73,6 +73,7 @@ from cakeunbake.guard.cheats import (
 from cakeunbake.guard.fields import Readers
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
 from cakeunbake.guard.tags import AUTHENTICITY_RULE, PARAM_TAG, authenticity_problems, doc_parts, docblock
+from cakeunbake.guard.units import all_sources
 from cakeunbake.guard.unread import Slots, judged_pads
 from cakeunbake.language import for_path, header_suffixes, is_header
 from cakeunbake.plugin import ConsolePlugin
@@ -232,15 +233,15 @@ def hardware_asm(project: Project) -> frozenset[str]:
 
 
 def tree_cache(project: Project) -> TaintCache:
-    """What the files of a tree tell each other: includes, macros, and what the tracked source reads.
+    """What the files of a tree tell each other: includes, macros, and what the source reads.
 
-    What it reads holds once every version is mapped with no unmapped unit left:
-    until then a reader may be a function that is not written yet.
+    It holds once no version has an unmapped unit left. Until then a reader may be a function not written yet.
     """
     maps = [project.version_dir(v.name) / "units.tsv" for v in project.versions]
     complete = bool(maps) and all(m.is_file() and "unmapped/" not in m.read_text(encoding="utf-8") for m in maps)
-    readers = Readers(tracked_sources(project), complete)
-    return TaintCache(readers, hardware_asm(project), Slots(project, readers))
+    sources, missing = all_sources(project, tracked_sources(project))
+    readers = Readers(sources, complete)
+    return TaintCache(readers, hardware_asm(project), Slots(project, readers, missing))
 
 
 def is_library_path(project: Project, path: Path) -> bool:

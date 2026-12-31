@@ -255,6 +255,22 @@ def test_an_array_of_numbers_that_holds_addresses_is_no_view_of_them() -> None:
     assert "the second view Ghost" in judge(table + "void Run(s32 n) { ((Ghost *)g_table[n])->haunt = 1; }")
 
 
+def test_a_float_beside_a_pointer_in_another_view_carries_nothing() -> None:
+    types = "typedef struct Pair { Player *who; s32 n; } Pair;\ntypedef struct Flat { f32 x; s32 n; } Flat;\n"
+    types += "typedef struct Loose { s32 x; s32 n; } Loose;\n"
+    use = "void Run({0} *f, Pair *l) {{ l->who->health = 1; ((Pair *)f)->n = 1; }}\n"
+    use += "void Go({0} *f) {{ s32 y = f->x + 1; }}"
+    assert judge(types + use.format("Flat")) == ""
+    assert "arithmetic on a pointer to Player" in judge(types + use.format("Loose"))
+
+
+def test_what_an_outside_function_gets_shares_nothing_with_its_other_arguments() -> None:
+    code = "Player *g_list[2];\ns32 g_count[2];\n"
+    code += "void Run(void) { g_list[0]->health = 1; g_count[0]++; Hardware(g_count); }\n"
+    assert judge(code) == ""
+    assert "leaves the C code" in judge(code + "void Go(void) { Hardware(g_list); }")
+
+
 def test_other_shapes_of_c_are_followed() -> None:
     byte = "void Run(Player *p) { u32 byte; byte = 1; p->health = (byte << 8) | byte; }\n"
     assert judge(byte) == ""

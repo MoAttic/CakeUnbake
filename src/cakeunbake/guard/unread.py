@@ -4,7 +4,7 @@ A range is a field named `unread` and its offset in hexadecimal, such as `u8 unr
 comment. It is cleared only when the C source of the whole tree shows that nothing reaches it, and every doubt is a
 refusal with its reason:
 
-- the tree is all source, so no reader is still assembly,
+- the tree is all source, and the source of every mapped code unit is read, the SDK too,
 - the struct is named, defined once, and neither the struct nor the field is a union or written inside another,
 - no code names the field, and its name tells its true offset (`guard/layout.py`),
 - no pointer to the struct, or to a struct that holds it, is read as bytes, as a number or as another struct with a
@@ -58,10 +58,11 @@ class _Tree:
 
 
 class Slots:
-    """Judges the tagged fields of a project's headers."""
+    """Judges the tagged fields of a project's headers. `missing` names a code unit whose source is not here."""
 
-    def __init__(self, project: Project, readers: Readers) -> None:
+    def __init__(self, project: Project, readers: Readers, missing: str = "") -> None:
         self._project = project
+        self._missing = missing
         self._readers = readers
         self._tree: _Tree | str | None = None
 
@@ -91,6 +92,8 @@ class Slots:
     def _read(self) -> _Tree:
         if self._tree is None:
             try:
+                if self._missing:
+                    raise Unproven(f"the source of the code unit {self._missing} is not here")
                 self._tree = _Tree(self._project, self._readers)
             except Unproven as refusal:
                 self._tree = str(refusal)

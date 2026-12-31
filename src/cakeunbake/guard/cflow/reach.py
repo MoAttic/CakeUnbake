@@ -14,7 +14,7 @@ from cakeunbake.guard.cflow.graph import FIELD, Steps
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.records import Place, Records, Span, beside
 from cakeunbake.guard.cflow.types import FUNCTION, SCALARS, VOID, CType
-from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
+from cakeunbake.guard.layout import BYTE_BITS, POINTER, Field, Layouts, Unproven
 
 _NO_RECORD = frozenset({VOID, FUNCTION, *SCALARS})
 
@@ -74,18 +74,25 @@ class Reach:
 
     def _join(self, records: list[str]) -> int:
         """Join the pointers at the same bit of structs that one object is read as, and count the new joints."""
-        first: dict[int, int] = {}
-        grew = 0
+        found: dict[int, list[int]] = {}
         for record in records:
             for place in self._records.known(record):
                 node = self._graph.find(FIELD, place.owner, place.name)
-                if node is None or place.kind:
-                    continue
-                other = first.setdefault(place.span.start, node)
-                if other != node and other not in self._graph.out[node]:
-                    self._graph.same(node, other)
-                    grew += 1
-        return grew
+                if node is not None and not place.kind and place.stride == POINTER * BYTE_BITS:
+                    found.setdefault(place.span.start, []).append(node)
+        return sum(self._join_all(nodes) for nodes in found.values())
+
+    def _join_all(self, nodes: list[int]) -> int:
+        """Join fields that share their bytes. Where none of them is a pointer, a number stays a number."""
+        graph = self._graph
+        kinds = {node: graph.types[node] for node in nodes}
+        first = next((node for node, kind in kinds.items() if kind is not None and kind.points), None)
+        if first is None:
+            return 0
+        fresh = [node for node in nodes if node != first and first not in graph.out[node]]
+        for node in fresh:
+            graph.same(node, first)
+        return sum(first in graph.out[node] for node in fresh)
 
     def _family(self, record: str) -> Family:
         if record not in self._families:

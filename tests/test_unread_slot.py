@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ def make(tree: Tree, header: str = HEADER_TEXT, source: str = CLEAN_C) -> Path:
     """The tree with all of its code mapped to source, and no dump."""
     build(tree, header, source)
     for table in (tree.root / "versions").glob("*/units.tsv"):
-        table.write_text(table.read_text().replace("unmapped/", "src/"))
+        table.write_text(re.sub(r"(?m)^unmapped/[^\t]*", SOURCE, table.read_text()))
     tree.dump.unlink()
     return tree.root
 
@@ -148,6 +149,21 @@ def test_nothing_is_cleared_while_code_is_still_assembly(graded_tree: Tree, miss
     else:
         units.unlink()
     refused(root, "still assembly")
+
+
+def test_a_unit_outside_the_source_folder_is_read_too(graded_tree: Tree) -> None:
+    root = make(graded_tree)
+    units = next((root / "versions").glob("*/units.tsv"))
+    row = "sdk/pad.c\tmain\t0x80010000\t0x80010010\tcode\n"
+    units.write_text(units.read_text() + row)
+    refused(root, "the source of the code unit sdk/pad.c is not here")
+    (root / "sdk").mkdir()
+    (root / "sdk" / "pad.h").write_text("#define RAW(p) ((u8 *)(p))\n")
+    source = '#include "pad.h"\n#include "game/player.h"\nu8 PadRead(Player *p) {\n    return RAW(p)[9];\n}\n'
+    (root / "sdk" / "pad.c").write_text(source)
+    refused(root, "a byte cast of Player stands at sdk/pad.c")
+    (root / "sdk" / "pad.c").write_text(source.replace("RAW(p)[9]", "p->health"))
+    cleared(root)
 
 
 def test_a_cast_in_another_file_refuses(graded_tree: Tree) -> None:

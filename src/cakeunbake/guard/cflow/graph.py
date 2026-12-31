@@ -12,7 +12,7 @@ from collections import deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
-from cakeunbake.guard.cflow.types import CType
+from cakeunbake.guard.cflow.types import BYTE, FLOAT, CType
 
 Key = tuple[str, ...]
 _ADDRESS, _CONTENT = "&", "*"
@@ -82,10 +82,14 @@ class Graph:
         return node
 
     def flow(self, source: int, target: int) -> None:
-        """The value of `source` may be copied to `target`."""
-        if source != target:
+        """The value of `source` may be copied to `target`. A byte and a float hold no pointer."""
+        if source != target and self._may_hold(source) and self._may_hold(target):
             self.out[source].add(target)
             self.back[target].add(source)
+
+    def _may_hold(self, node: int) -> bool:
+        kind = self.types[node]
+        return kind is None or kind.points or kind.base not in (BYTE, FLOAT)
 
     def same(self, one: int, other: int) -> None:
         """Two places that share their bytes."""
@@ -135,22 +139,28 @@ class Graph:
         self.outside.setdefault(node, why)
 
     def settle(self) -> None:
-        """Let pointers that may be equal share what they point at."""
+        """Let pointers that may be equal share what they point at.
+
+        What an argument of code that is not read here points at leaves with it. Two such arguments share nothing.
+        """
         pending = deque(n for n in range(len(self.keys)) if self._has_content(n))
-        done: set[int] = set()
+        done = {n for n in self.outside if self.keys[n][0] == PARAMETER}
+        strangers = frozenset(done)
         while pending:
             node = pending.popleft()
             if node in done:
                 continue
             done.add(node)
             held = self.content(node)
-            for other in self.out[node] | self.back[node]:
-                if self._stays_apart(other):
-                    continue
-                shared = self.content(other)
-                self.same(held, shared)
-                pending.append(other)
-                pending += [n for n in (held, shared) if self._has_content(n)]
+            near = self.out[node] | self.back[node]
+            for other in near & strangers:
+                self.leaves(held, self.outside[other])
+            for other in near - strangers:
+                if not self._stays_apart(other):
+                    shared = self.content(other)
+                    self.same(held, shared)
+                    pending.append(other)
+                    pending += [n for n in (held, shared) if self._has_content(n)]
 
     def reach(self, starts: Iterable[int]) -> set[int]:
         """Every node that the values of these may be copied to, with the nodes themselves."""
