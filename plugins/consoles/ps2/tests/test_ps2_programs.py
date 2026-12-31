@@ -123,7 +123,7 @@ def test_a_lone_program_is_the_only_program() -> None:
         ("BAD.IRX", b"not a module", "no ELF file"),
         ("BAD.IRX", ps2_elf(), "no IOP module"),
         ("BAD.ELF", b"\x7fELF", "no ELF program"),
-        ("IOP.IMG", iopimage.MAGIC + bytes(22),"RESET and ROMDIR"),
+        ("IOP.IMG", iopimage.MAGIC + bytes(22), "RESET and ROMDIR"),
     ],
 )
 def test_a_broken_program_file_of_a_disc_is_refused(name: str, data: bytes, reason: str) -> None:
