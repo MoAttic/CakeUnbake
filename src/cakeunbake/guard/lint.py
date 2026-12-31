@@ -58,6 +58,7 @@ from cakeunbake.guard.cheats import (
     asm_hits,
     c_hits,
     header_pad_hits,
+    judged_pads,
     included_macros,
     machine_hits,
     pad_access_hits,
@@ -308,17 +309,14 @@ def scan_file(
         ]
     if scan.is_header and not library:
         scan.types = type_names(text)
-        slots = cache.slots.judge(text) if cache.slots is not None else {}
-        pads = [(h, f"a pad stands in for fields not found yet: {h.text}") for h in header_pad_hits(text)]
-        pads += [
-            (h, f"no code reads {h.text}: split it into real fields, or list the functions that touch it as @readers")
-            for h in (unread_field_hits(text, cache.readers) if cache.readers is not None else [])
-        ]
-        for h, message in pads:
-            refusal = slots.get(h.line)
-            if refusal != "":
-                note = f"; @unread is refused: {refusal}" if refusal else ""
-                scan.findings.append(Finding(rel, h.line, h.rule, message + note))
+        named = header_pad_hits(text)
+        unread = unread_field_hits(text, cache.readers) if cache.readers is not None else []
+        for h, refusal in judged_pads(text, [*named, *unread], cache.slots):
+            message = f"a pad stands in for fields not found yet: {h.text}"
+            if h in unread:
+                message = f"no code reads {h.text}: split it into real fields, or list what touches it as @readers"
+            note = f"; @unread is refused: {refusal}" if refusal else ""
+            scan.findings.append(Finding(rel, h.line, h.rule, message + note))
     scan.findings += [
         Finding(rel, h.line, h.rule, f"{h.text} is a decompiler temporary, name what it holds") for h in temp_hits(text)
     ]

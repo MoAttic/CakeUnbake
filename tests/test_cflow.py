@@ -1,0 +1,174 @@
+"""The pointer flow finds every way that C code can reach a range of bytes without naming a field of it."""
+
+from __future__ import annotations
+
+import pytest
+
+from cakeunbake.guard.cflow.program import Program
+from cakeunbake.guard.cflow.reach import Reach
+from cakeunbake.guard.cflow.tokens import variants
+from cakeunbake.guard.layout import Layouts, Unproven
+from cakeunbake.guard.source import strip
+
+TYPES = """
+typedef struct Vec { f32 x, y, z; } Vec;
+typedef struct Item { s32 count; s32 cost; } Item;
+typedef struct Player {
+    f32 speed;
+    s32 health;
+    u8 unread8[8];
+    Vec at;
+    u8 name[4];
+    struct Player *next;
+    void (*think)(void *, s32);
+} Player;
+typedef struct Ghost { s32 a[2]; s32 haunt; s32 b; } Ghost;
+typedef struct Head { s32 first; s32 second; } Head;
+typedef struct Team { s32 size; Player members[2]; } Team;
+typedef struct Slot { s32 kind; void *data; } Slot;
+typedef union Any { void *raw; Player *player; Ghost *ghost; } Any;
+extern Player g_player;
+extern Slot g_slot;
+extern void *g_current;
+extern void Hardware(void *bytes);
+extern void *memcpy(void *, const void *, u32);
+extern void bzero(void *, u32);
+"""
+BYTES = "void Clear(void *raw) {\n    s32 i;\n    for (i = 0; i < 8; i++) ((u8 *)raw)[i] = 0;\n}\n"
+
+
+def judge(code: str, record: str = "Player", name: str = "unread8", assembly: str = "") -> str:
+    """Why the range is refused, or an empty string."""
+    text = strip(TYPES + code)
+    layouts = Layouts([text], 4)
+    program = Program([("game.c", text)], [("low.s", assembly)] if assembly else [])
+    slot = next(f for f in layouts.shape(record).fields if f.name == name)
+    named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
+    try:
+        Reach(program, layouts, named.__contains__).refuse(record, slot)
+    except Unproven as why:
+        return str(why)
+    return ""
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "void Run(Player *p) { p->health = 1; p->next->at.x = 2.0f; }",
+        "void Run(void *p) { ((Player *)p)->health = 1; }\nvoid Go(void) { Run(&g_player); }",
+        "void Run(Player *p, s32 n) { p[n].health = 1; p++; p->health--; }",
+        "void Run(Player *p) { p->name[3] = 1; p->at.x = p->name[0]; }",
+        "void Run(Player *a, Player *b) { *a = *b; memcpy(a, b, sizeof(Player)); bzero(a, sizeof(*a)); }",
+        "void Run(Player *p) { p->think(p, 1); }\nvoid Think(void *p, s32 n) { ((Player *)p)->health = n; }",
+        "void Run(Player *p) { ((Head *)p)->second = 1; }",
+        "void Bump(s32 *n) { *n += 1; }\nvoid Run(Player *p) { Bump(&p->health); }",
+        "void Run(Player *p) { if (p == (Player *)g_current || !p) return; switch (p->health) { case 1: break; } }",
+        "s32 Sum(Vec *v) { return v->x; }\nvoid Run(Player *p) { Sum(&p->at); }",
+        "#define SELF(p) ((Player *)(p))\nvoid Run(void *p) { SELF(p)->health = 1; }",
+        "void Run(u8 *bytes) { bytes[9] = 1; *(s32 *)(bytes + 8) = 1; }",
+        "Player g_players[2] = { { 1.0f, 2, { 0 }, { 0 } }, { 1.0f, 3 } };",
+    ],
+    ids=[
+        "fields", "void parameter", "whole elements", "index in bounds", "whole copies", "callback", "short view",
+        "field pointer", "compare", "inner struct", "macro", "unrelated bytes", "values",
+    ],
+)  # fmt: skip
+def test_code_that_stays_on_the_fields_is_cleared(code: str) -> None:
+    assert judge(code) == ""
+
+
+@pytest.mark.parametrize(
+    ("code", "why"),
+    [
+        ("void Run(Player *p) { ((u8 *)p)[9] = 1; }", "a byte cast of Player"),
+        ("s32 Run(Player *p) { return *((s32 *)p + 2); }", "a byte cast of Player"),
+        ("s32 Run(Player *p) { u32 *words = (u32 *)p; return words[2]; }", "a byte cast of Player"),
+        (BYTES + "void Run(Player *p) { Clear(p); }", "a byte cast of Player"),
+        ("void Walk(s32 p) { *(f32 *)(p + 8) = 0; }\nvoid Run(void *p) { ((Player *)p)->health = 1; Walk((s32)p); }",
+         "arithmetic on a pointer to Player"),
+        ("s32 Run(Player *p) { return *(s32 *)((u32)p + 8); }", "arithmetic on a pointer to Player"),
+        ("void Run(Player *p) { g_current = p; }\nvoid Go(void) { ((u8 *)g_current)[8] = 1; }", "a byte cast of Player"),
+        ("void Run(Player *p) { g_slot.data = p; }\nvoid Go(Slot *s) { ((u8 *)s->data)[8] = 1; }", "a byte cast"),
+        ("#ifdef A\nvoid Run(Player *p) { p->health = 1; }\n#else\nvoid Go(Player *p) { ((u8 *)p)[8] = 1; }\n#endif",
+         "a byte cast of Player"),
+        ("void Run(Player *p) {\n#ifdef A\n    p->health = 1;\n#else\n    ((u8 *)p)[8] = 1;\n#endif\n}", "a byte cast"),
+        ("#define RAW(p) ((u8 *)(p))\nvoid Run(Player *p) { RAW(p)[8] = 1; }", "a byte cast of Player"),
+        ("void *g_table[] = { &g_player };\nvoid Run(void) { *(s32 *)g_table[0] = 1; }", "a byte cast of Player"),
+        ("void Run(Player *p) { p->think(p, 1); }\nvoid Think(void *p, s32 n) { ((u8 *)p)[n] = 1; }", "a byte cast"),
+        ("void Run(Player *p) { memcpy(g_current, p, 12); }", "leaves the C code"),
+        ("void Run(Player *p) { Hardware(p); }", "Hardware has no C source here"),
+        ('void Run(Player *p) { asm("nop" : : "r"(p)); }', "leaves the C code: assembly"),
+    ],
+    ids=[
+        "byte index", "word step", "word pointer", "bytes in a callee", "number walk", "number cast", "global",
+        "field", "other branch", "branch in a body", "macro", "table", "callback", "part copy", "no source", "asm",
+    ],
+)  # fmt: skip
+def test_a_byte_view_or_a_walk_refuses(code: str, why: str) -> None:
+    assert why in judge(code)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "void Run(Player *p) { ((Ghost *)p)->haunt = 1; }",
+        "void Run(Ghost *g) { g->haunt = 1; ((Player *)g)->health = 1; }",
+        "void Haunt(void *g) { ((Ghost *)g)->haunt = 1; }\nvoid Run(Player *p) { Haunt(p); }",
+        "void Run(void *p) { ((Player *)p)->health = 1; ((Ghost *)p)->haunt = 1; }",
+        "void Run(Player *p) { Any any; any.player = p; any.ghost->haunt = 1; }",
+        "Ghost *Find(void) { return (Ghost *)g_current; }\nvoid Run(Player *p) { g_current = p; Find()->haunt = 1; }",
+        "void Run(Player *p) { Ghost *g = (Ghost *)((u8 *)g_current + 4); g_current = g; ((Player *)g_current)->health = "
+        "g->haunt; }",
+    ],
+    ids=["cast", "from the other struct", "callee", "one pointer", "union", "global", "at an offset"],
+)
+def test_a_second_view_with_a_field_there_refuses(code: str) -> None:
+    assert judge(code)
+
+
+def test_a_second_view_that_steps_refuses() -> None:
+    assert "steps over Player" in judge("void Run(Player *p, s32 n) { ((Head *)p)[n].first = 1; }")
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "void Run(Player *p) { (&p->health)[1] = 3; }",
+        "void Fill(s32 *n, s32 i) { n[i] = 0; }\nvoid Run(Player *p) { Fill(&p->health, 1); }",
+        "void Run(Player *p) { s32 *n = &p->health; n++; *n = 1; }",
+        "void Run(Player *p) { p->name[-14] = 1; }",
+        "void Run(Player *p) { Hardware(&p->health); }",
+        "void Run(Player *p) { ((Ghost *)&p->speed)->haunt = 1; }",
+        "void Run(Player *p) { *(s32 *)((u8 *)&p->speed + 8) = 1; }",
+    ],
+    ids=["index", "callee index", "step", "backwards", "no source", "wide view", "bytes"],
+)
+def test_a_step_out_of_a_field_refuses(code: str) -> None:
+    assert judge(code)
+
+
+def test_an_array_before_the_range_needs_every_index_in_bounds() -> None:
+    types = "typedef struct Row { s32 cells[2]; u8 unread8[4]; s32 last; } Row;\n"
+    assert judge(types + "void Run(Row *r) { r->cells[0] = r->cells[1]; }", "Row") == ""
+    for index in ("n", "2", "n - 1"):
+        assert "an index past Row.cells" in judge(
+            types + f"void Run(Row *r, s32 n) {{ r->cells[{index}] = 1; }}", "Row"
+        )
+
+
+def test_a_struct_that_holds_the_struct_is_checked_too() -> None:
+    assert judge("void Run(Team *t, s32 n) { t->members[n].health = t->size; }") == ""
+    assert "a byte cast of Team" in judge("void Run(Team *t) { ((u8 *)t)[20] = 1; }")
+
+
+def test_code_that_cannot_be_followed_refuses() -> None:
+    assert "cannot be followed" in judge("void Run(Player *p) { p->health = = 1; }")
+    assert "low.s is assembly" in judge("void Run(void) { }", assembly="lw $v0, 8($a0) # Player")
+    assert judge("void Run(void) { g_player.health = 1; }", assembly="la $a0, g_player")
+
+
+def test_every_branch_of_a_conditional_stands_in_one_text() -> None:
+    code = "a\n#if X\nb\n#if Y\nc\n#else\nd\n#endif\n#elif Z\ne\n#endif\nf\n"
+    texts = ["".join(text.split()) for text in variants(code)]
+    assert {"abcf", "abdf", "aef", "af"} == set(texts)
+    assert all(text.count("\n") == code.count("\n") for text in variants(code))

@@ -1,0 +1,169 @@
+"""Where pointers go in a tree of C code.
+
+A node is a place that can hold a pointer: a variable, a parameter, a field of a struct type, what a function gives
+back, or one cast. An edge says that the value of one place may be copied to another. A field is one node for every
+object of its type, and the order of statements is not read, so the graph holds more copies than any run makes and
+never fewer.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from cakeunbake.guard.cflow.types import CType
+
+Key = tuple[str, ...]
+_ADDRESS, _CONTENT = "&", "*"
+_DEEPEST = 2
+
+
+@dataclass
+class Steps:
+    """How code steps from a pointer to its neighbours: the lowest and highest known step, and one that is not known."""
+
+    low: int = 0
+    high: int = 0
+    unknown: str = ""
+    back: str = ""
+
+    def add(self, count: int | None, backwards: bool, at: str) -> None:
+        """Keep one step. `count` is None when it is not a plain number."""
+        if count is None:
+            self.unknown = self.unknown or at
+            if backwards:
+                self.back = self.back or at
+        else:
+            self.low, self.high = min(self.low, count), max(self.high, count)
+
+
+@dataclass
+class Graph:
+    """The places of a tree and the copies between them."""
+
+    keys: list[Key] = field(default_factory=list)
+    types: list[CType | None] = field(default_factory=list)
+    out: list[set[int]] = field(default_factory=list)
+    back: list[set[int]] = field(default_factory=list)
+    carved: dict[int, set[int]] = field(default_factory=dict)
+    """A pointer made by arithmetic on the bytes of others: the new node with the nodes it came from."""
+    steps: dict[int, Steps] = field(default_factory=dict)
+    raw: dict[int, str] = field(default_factory=dict)
+    """Where arithmetic is done on the number or the bytes of a pointer."""
+    outside: dict[int, str] = field(default_factory=dict)
+    """Places that code not read here may use, with what that code is."""
+    where: dict[int, str] = field(default_factory=dict)
+    _ids: dict[Key, int] = field(default_factory=dict)
+
+    def node(self, *key: str) -> int:
+        """The node of a place."""
+        found = self._ids.get(key)
+        if found is None:
+            found = self._ids[key] = len(self.keys)
+            self.keys.append(key)
+            self.types.append(None)
+            self.out.append(set())
+            self.back.append(set())
+        return found
+
+    def find(self, *key: str) -> int | None:
+        """The node of a place, or None when no code met it."""
+        return self._ids.get(key)
+
+    def typed(self, node: int, kind: CType) -> int:
+        """The node with the type its declaration gives it."""
+        if self.types[node] is None:
+            self.types[node] = kind
+        return node
+
+    def flow(self, source: int, target: int) -> None:
+        """The value of `source` may be copied to `target`."""
+        if source != target:
+            self.out[source].add(target)
+            self.back[target].add(source)
+
+    def same(self, one: int, other: int) -> None:
+        """Two places that share their bytes."""
+        self.flow(one, other)
+        self.flow(other, one)
+
+    def address(self, node: int) -> int:
+        """The address of a place."""
+        key = self.keys[node]
+        if key[0] == _CONTENT:
+            return self.node(*key[1:])
+        found = self.node(_ADDRESS, *key)
+        kind = self.types[node]
+        if kind is not None:
+            self.typed(found, kind.decayed() if kind.is_array else kind.pointer())
+        return found
+
+    def content(self, node: int) -> int:
+        """The place that a pointer held in this node points at."""
+        key = self.keys[node]
+        if key[0] == _ADDRESS:
+            return self.node(*key[1:])
+        if key[: _DEEPEST + 1].count(_CONTENT) > _DEEPEST:
+            return node
+        found = self.node(_CONTENT, *key)
+        kind = self.types[node]
+        if kind is not None and kind.points:
+            self.typed(found, kind.target())
+        return found
+
+    def step(self, nodes: Iterable[int], count: int | None, backwards: bool, at: str) -> None:
+        """Code moves these pointers by whole elements."""
+        for node in nodes:
+            self.steps.setdefault(node, Steps()).add(count, backwards, at)
+
+    def carve(self, nodes: tuple[int, ...], at: str) -> int:
+        """Code does arithmetic on the bytes of these pointers. The result is a new place."""
+        for node in nodes:
+            self.raw.setdefault(node, at)
+        made = self.node("carved", *(str(n) for n in nodes))
+        self.carved.setdefault(made, set()).update(nodes)
+        self.where.setdefault(made, at)
+        return made
+
+    def member_address(self, node: int) -> tuple[str, str] | None:
+        """The struct and field whose address this node is, or None."""
+        key = self.keys[node]
+        return (key[2], key[3]) if key[:2] == (_ADDRESS, "field") else None
+
+    def settle(self) -> None:
+        """Let pointers that may be equal share what they point at."""
+        pending = deque(n for n in range(len(self.keys)) if self._has_content(n))
+        done: set[int] = set()
+        while pending:
+            node = pending.popleft()
+            if node in done:
+                continue
+            done.add(node)
+            held = self.content(node)
+            for other in self.out[node] | self.back[node]:
+                if self._stays_apart(other):
+                    continue
+                shared = self.content(other)
+                self.same(held, shared)
+                pending.append(other)
+                pending += [n for n in (held, shared) if self._has_content(n)]
+
+    def reach(self, start: int) -> set[int]:
+        """Every node that the value of one may be copied to."""
+        seen = {start}
+        pending = [start]
+        while pending:
+            fresh = self.out[pending.pop()] - seen
+            seen |= fresh
+            pending += fresh
+        return seen
+
+    def _has_content(self, node: int) -> bool:
+        key = self.keys[node]
+        return key[0] == _ADDRESS or (_CONTENT, *key) in self._ids
+
+    def _stays_apart(self, node: int) -> bool:
+        """True for a pointer to a record: what it holds is followed field by field."""
+        kind = self.types[node]
+        return kind is not None and kind.points and kind.target().is_record

@@ -1,8 +1,8 @@
 """Where a field sits in its struct, as a MIPS compiler with 32 bit pointers lays it out.
 
 The answer comes from the type definitions of the tree alone. Anything this cannot read for certain raises
-`Unproven`: a bitfield, an attribute, a conditional inside a body, an unknown type or size, or two definitions of one
-name that disagree.
+`Unproven`: an attribute, a conditional inside a body, an unknown type or size, or two definitions of one name that
+disagree.
 """
 
 from __future__ import annotations
@@ -11,12 +11,13 @@ import ast
 import operator
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from cakeunbake.guard.fields import DIRECTIVE, blank, struct_defs
 from cakeunbake.guard.source import closing_brace
 
 POINTER = 4
+_BYTE = 8
 
 
 def _builtin_sizes(long_bytes: int) -> dict[str, int]:
@@ -56,9 +57,19 @@ class Unproven(Exception):
 
 @dataclass(frozen=True)
 class Field:
+    """One field: the bytes it takes, and for a bitfield the bit it starts at in the first of them.
+
+    `stride` is the size of one element of an array and 0 for anything else. `parts` are the fields of the struct it
+    holds by value, and `kind` is the name of that struct.
+    """
+
     name: str
     offset: int
     size: int
+    bit: int | None = None
+    stride: int = 0
+    kind: str = ""
+    parts: tuple[Field, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -66,6 +77,17 @@ class Shape:
     size: int
     align: int
     fields: tuple[Field, ...] = ()
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class _Part:
+    """One declarator of a struct body: its name, its shape, the stride of an array and the width of a bitfield."""
+
+    name: str
+    shape: Shape
+    stride: int = 0
+    bits: int | None = None
 
 
 class Layouts:
@@ -118,7 +140,7 @@ class Layouts:
             return known
         self._shapes[name] = None
         try:
-            found = [self._body(union, body) for union, body in self._bodies.get(name, [])]
+            found = [self._body(union, body, name) for union, body in self._bodies.get(name, [])]
             found += [self._alias(*alias) for alias in sorted(self._aliases.get(name, set()))]
             if name in self._enums:
                 found.append(Shape(4, 4))
@@ -132,9 +154,13 @@ class Layouts:
         self._shapes[name] = found[0]
         return found[0]
 
+    def holders(self) -> list[str]:
+        """The name of every struct and union that has a body."""
+        return sorted(self._bodies)
+
     def _alias(self, base: str, stars: int, dims: str) -> Shape:
         one = Shape(POINTER, POINTER) if stars else self.shape(base)
-        return Shape(one.size * self._count(dims), one.align, one.fields)
+        return Shape(one.size * self._count(dims), one.align, one.fields, one.name)
 
     def _number(self, text: str, seen: frozenset[str] = frozenset()) -> int:
         def walk(node: ast.expr) -> int:
@@ -159,25 +185,31 @@ class Layouts:
             count *= self._number(one)
         return count
 
-    def _body(self, union: bool, body: str) -> Shape:
+    def _body(self, union: bool, body: str, name: str = "") -> Shape:
         if DIRECTIVE.search(body):
             raise Unproven("a preprocessor line stands inside a struct body")
         fields: list[Field] = []
         end = 0
         widest = 1
-        for statement in _statements(body):
-            for name, shape in self._members(statement):
+        for part in (one for statement in _statements(body) for one in self._members(statement)):
+            shape = part.shape
+            start = 0 if union else end
+            if part.bits is None:
+                start = _round(start, shape.align * _BYTE)
+                stop = start + shape.size * _BYTE
+            else:
+                unit = shape.size * _BYTE
+                if not part.bits or start // unit != (start + part.bits - 1) // unit:
+                    start = _round(start, unit)
+                stop = start + part.bits
+            end = max(end, stop)
+            if part.name or part.bits is None:
                 widest = max(widest, shape.align)
-                offset = 0 if union else (end + shape.align - 1) // shape.align * shape.align
-                end = max(end, shape.size) if union else offset + shape.size
-                if name:
-                    fields.append(Field(name, offset, shape.size))
-                else:
-                    fields += [Field(f.name, offset + f.offset, f.size) for f in shape.fields]
-        return Shape((end + widest - 1) // widest * widest, widest, tuple(fields))
+                fields += _placed(part, start, stop)
+        return Shape(_round(end, widest * _BYTE) // _BYTE, widest, tuple(fields), name)
 
-    def _members(self, statement: str) -> list[tuple[str, Shape]]:
-        """The fields of one declaration, each with its shape. An unnamed struct or union member has no name."""
+    def _members(self, statement: str) -> list[_Part]:
+        """The fields of one declaration, each with its shape. An unnamed struct, union or bitfield has no name."""
         if re.search(r"__attribute__|__declspec|alignas|_Alignas", statement):
             raise Unproven("an attribute changes the layout")
         if "{" in statement:
@@ -187,32 +219,56 @@ class Layouts:
             words = head.split()
             one = Shape(4, 4) if "enum" in words else self._body("union" in words, inner)
             if not rest.strip():
-                return [] if "enum" in words else [("", one)]
+                return [] if "enum" in words else [_Part("", one)]
             return [self._declare(piece, one) for piece in rest.split(",")]
         pointer = _POINTER_FIELD.search(statement)
         if pointer:
-            return [(pointer.group(1), Shape(POINTER * self._count(pointer.group("dims")), POINTER))]
-        if ":" in statement:
-            raise Unproven("a bitfield stands in the struct")
+            return [_Part(pointer.group(1), Shape(POINTER * self._count(pointer.group("dims")), POINTER))]
         pieces = statement.split(",")
-        first = _DECLARATOR.fullmatch(pieces[0].strip())
+        first = _DECLARATOR.fullmatch(pieces[0].partition(":")[0].strip())
         if not first:
             raise Unproven(f"the declaration {statement.strip()} cannot be read")
-        base = _base(re.findall(r"\w+", first.group("head")))
+        # `u32 : 4` has no name: the word before the colon is its type.
+        unnamed = ":" in pieces[0] and (not first.group("head").strip() or first.group("name") in self._sizes)
+        head = first.group(0) if unnamed else first.group("head")
+        base = _base(re.findall(r"\w+", head))
         out = []
         for index, piece in enumerate(pieces):
-            stars = piece.count("*") if index else first.group("head").count("*")
+            stars = piece.count("*") if index else head.count("*")
             one = Shape(POINTER, POINTER) if stars else self.shape(base)
-            out.append(self._declare(piece, one))
+            declarator, colon, width = piece.partition(":")
+            if colon:
+                named = "" if unnamed and not index else declarator.split()[-1] if declarator.strip() else ""
+                out.append(_Part(named, one, bits=self._number(width)))
+            else:
+                out.append(self._declare(piece, one))
         return out
 
-    def _declare(self, piece: str, one: Shape) -> tuple[str, Shape]:
+    def _declare(self, piece: str, one: Shape) -> _Part:
         found = _DECLARATOR.fullmatch(piece.strip())
         if not found:
             raise Unproven(f"the declarator {piece.strip()} cannot be read")
         if "*" in found.group("head"):
             one = Shape(POINTER, POINTER)
-        return found.group("name"), Shape(one.size * self._count(found.group("dims")), one.align, one.fields)
+        dims = found.group("dims")
+        whole = Shape(one.size * self._count(dims), one.align, one.fields, one.name)
+        return _Part(found.group("name"), whole, one.size if dims else 0)
+
+
+def _round(value: int, unit: int) -> int:
+    """The first multiple of `unit` that is not below `value`."""
+    return (value + unit - 1) // unit * unit
+
+
+def _placed(part: _Part, start: int, stop: int) -> list[Field]:
+    """The fields that a declarator adds to its struct. A struct with no name gives its own."""
+    offset = start // _BYTE
+    shape = part.shape
+    if not part.name:
+        return [replace(one, offset=offset + one.offset) for one in shape.fields]
+    size = _round(stop, _BYTE) // _BYTE - offset
+    bit = None if part.bits is None else start % _BYTE
+    return [Field(part.name, offset, size, bit, part.stride, shape.name, shape.fields)]
 
 
 def _base(words: list[str]) -> str:

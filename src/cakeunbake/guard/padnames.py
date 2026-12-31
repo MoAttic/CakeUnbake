@@ -22,6 +22,7 @@ class Member:
     union: bool = False
 
 
+_UNREAD = re.compile(r"unread[0-9A-F]+(?:_[1-7])?")
 _STEMS = ("padding", "pad", "gap", "unknown", "unk", "unused", "unread", "reserved", "dummy", "spacer", "filler")
 _LAYOUT = frozenset({"padding", "pad", "gap", "dummy", "spacer", "filler"})
 """The stems that are also things: a controller pad, a list dummy or a widget spacer is a struct or points at one."""
@@ -159,6 +160,11 @@ def hides_pad(member: Member) -> bool:
         return True
     ends_as_pad = member.array and holds_bytes(member.type) and _LAST_PAD.fullmatch(member.name) is not None
     return ends_as_pad or _named_as_pad(member)
+
+
+def is_unread_name(name: str) -> bool:
+    """True for the name of a range that no code reads: `unread` and its offset, as in `unread634`."""
+    return _UNREAD.fullmatch(name) is not None
 
 
 def opens_as_pad(member: Member) -> bool:

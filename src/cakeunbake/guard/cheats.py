@@ -266,7 +266,7 @@ def _assign(text: str, hits: list[Hit]) -> dict[str, list[str]]:
 
 RAW_FILE = re.compile(r"^(?:code_800|data_800|sub_)", re.I)
 DECOMPILER_TEMP = re.compile(r"\b(?:sp(?=[0-9A-F]*\d)[0-9A-F]{2,3}|temp_\w+|var_\w+|arg\d+|phi_\w+)\b")
-_PAD_MEMBER = re.compile(r"\b(?:pad|gap|unk|reserved)\w*\s*\[", re.I)
+_PAD_MEMBER = re.compile(r"\b(?:pad|gap|unk|reserved|unread(?=[\dA-F]))\w*\s*\[", re.I)
 
 
 def raw_file_name(name: str) -> bool:
@@ -292,11 +292,11 @@ def pad_struct_hits(text: str) -> list[Hit]:
     return hits
 
 
-PAD_ACCESS = re.compile(r"(?:\.|->)\s*((?:pad|gap)(?:_\w+|\d\w*)?)\b")
+PAD_ACCESS = re.compile(r"(?:\.|->)\s*((?:pad|gap)(?:_\w+|\d\w*)?|unread[\dA-F]+(?:_\d)?)\b")
 
 
 def pad_access_hits(text: str) -> list[Hit]:
-    """Every read, write or address of a `.pad`, `->pad`, `.gap` or `->gap` field, with or without a suffix.
+    """Every read, write or address of a `pad` or `gap` field, with or without a suffix, or of an `unread634`.
 
     No source names a pad field, so a header may split a pad into real fields without breaking a caller.
     """
@@ -427,9 +427,20 @@ def placeholder_field_hits(text: str) -> list[Hit]:
 _INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
 
 
-def cleared_lines(text: str, slots: Slots | None) -> set[int]:
-    """The lines of a header whose `@unread` field is cleared: nothing on them hides a field not found yet."""
-    return {line for line, refusal in slots.judge(text).items() if not refusal} if slots is not None else set()
+def judged_pads(text: str, pads: list[Hit], slots: Slots | None) -> list[tuple[Hit, str]]:
+    """The pads of a header that still count, each with why its `@unread` is refused, or "" when it has none.
+
+    A cleared line hides no field and drops out. A refused tag counts even where no other rule finds a pad, since a
+    field that code touches is never unread.
+    """
+    judged = slots.judge(text) if slots is not None else {}
+    code = strip(text).splitlines()
+    out = [(h, judged.get(h.line, "")) for h in pads if judged.get(h.line) != ""]
+    found = {h.line for h in pads}
+    for line, refusal in judged.items():
+        if refusal and line not in found:
+            out.append((Hit("structure.header-pad-struct", line, code[line - 1].strip()), refusal))
+    return out
 
 
 def _tainted_structs(text: str, library: bool, readers: Readers | None, slots: Slots | None) -> dict[str, list[str]]:
@@ -443,8 +454,7 @@ def _tainted_structs(text: str, library: bool, readers: Readers | None, slots: S
     if readers is not None and not library:
         pads += unread_field_hits(text, readers)
     if not library:
-        cleared = cleared_lines(text, slots)
-        pads = [h for h in pads if h.line not in cleared]
+        pads = [h for h, _ in judged_pads(text, pads, slots)]
     hits = [*pads, *view_struct_hits(text, True), *placeholder_field_hits(text), *machine_hits(text)]
     out: dict[str, list[str]] = {}
     for d in struct_defs(code):
