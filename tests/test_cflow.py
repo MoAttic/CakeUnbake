@@ -117,8 +117,8 @@ def test_a_byte_view_or_a_walk_refuses(code: str, why: str) -> None:
         "void Run(void *p) { ((Player *)p)->health = 1; ((Ghost *)p)->haunt = 1; }",
         "void Run(Player *p) { Any any; any.player = p; any.ghost->haunt = 1; }",
         "Ghost *Find(void) { return (Ghost *)g_current; }\nvoid Run(Player *p) { g_current = p; Find()->haunt = 1; }",
-        "void Run(Player *p) { Ghost *g = (Ghost *)((u8 *)g_current + 4); g_current = g; ((Player *)g_current)->health = "
-        "g->haunt; }",
+        "void Run(void) { Ghost *g = (Ghost *)((u8 *)g_current + 4); g_current = g; "
+        "((Player *)g_current)->health = g->haunt; }",
     ],
     ids=["cast", "from the other struct", "callee", "one pointer", "union", "global", "at an offset"],
 )
