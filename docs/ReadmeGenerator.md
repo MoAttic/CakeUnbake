@@ -47,6 +47,8 @@ The `all` row is the plain mean of the version scores. The first figure counts c
 
 `cakeunbake history` shows the same score. A snapshot of `progress.json` without `container` bytes is not scored, and the table names how many there are.
 
+A project that [tracks its whole disc](Plugins#whole-disc) counts the disc as its image.
+
 ## The linking row
 
 The `linking` row shows the container bytes and their share of the image. Every one of its bytes is accounted for, so the row has no matched share. The `container` block of `progress.json` splits its `total`.

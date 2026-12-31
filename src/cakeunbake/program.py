@@ -52,6 +52,10 @@ class Program:
     packed: list[Packed] = field(default_factory=list)
     packed_spans: list[tuple[int, int]] = field(default_factory=list)
     """The image spans `[start, end)` of the compressed blocks that hold `packed`."""
+    source: str = ""
+    """The path of the disc file that holds `data`, from byte `offset` of the file on."""
+    offset: int = 0
+    processor: str = ""
 
     def region_at(self, vaddr: int) -> Region | None:
         return next((r for r in self.regions if r.holds(vaddr)), None)

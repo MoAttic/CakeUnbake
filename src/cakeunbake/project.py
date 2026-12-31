@@ -68,6 +68,14 @@ class Version:
 
 
 @dataclass(frozen=True)
+class DiscSpec:
+    """The `[disc]` table of a project that tracks its whole disc: the files that are filler, and the kinds of blob."""
+
+    filler: tuple[str, ...]
+    blob_kinds: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Toolchain:
     family: str = ""
     cc: tuple[str, ...] = ()
@@ -120,6 +128,7 @@ class Project:
     skip_objects: tuple[str, ...] = ()
     blobs_declared: bool = False
     languages: tuple[str, ...] = ()
+    disc: DiscSpec | None = None
 
     def linked(self, version: str) -> tuple[Path, Path] | None:
         """The linked ELF and link map of a version, or None when the report reads the tracked tables instead."""
@@ -176,6 +185,32 @@ def _blobs_declared(root: Path, report: dict[str, Any]) -> bool:
     return makefile.is_file() and bool(BLOBS_TARGET.search(makefile.read_text(encoding="utf-8", errors="replace")))
 
 
+def _disc(data: dict[str, Any]) -> DiscSpec | None:
+    """The `[disc]` table, every key of it named."""
+    if "disc" not in data:
+        return None
+    raw = data["disc"]
+    keys = ("media", "filler", "blob_kinds")
+    if set(raw) != set(keys) or raw["media"] != "cd":
+        raise ProjectError(f'{FILE_NAME}: [disc] takes exactly {", ".join(keys)}, with media = "cd"')
+    return DiscSpec(_strings(raw["filler"], "disc.filler"), _strings(raw["blob_kinds"], "disc.blob_kinds"))
+
+
+def _segments(raw: list[dict[str, Any]], where: str) -> tuple[Segment, ...]:
+    """The segments of a version that hold their bytes in the image."""
+    return tuple(
+        Segment(
+            name=str(s["name"]),
+            rom=_int(s["rom"], f"{where}.segment.rom"),
+            end=_int(s["end"], f"{where}.segment.end"),
+            vram=_int(s["vram"], f"{where}.segment.vram"),
+            code=bool(s.get("code", True)),
+        )
+        for s in raw
+        if "rnc" not in s
+    )
+
+
 def _languages(head: dict[str, Any]) -> tuple[str, ...]:
     """The `[project] languages` list. Every language it names is installed, or the project is refused."""
     if "languages" not in head:
@@ -226,17 +261,7 @@ def load(root: Path) -> Project:
         where = f"version[{i}]"
         if "name" not in raw or "dump" not in raw:
             raise ProjectError(f"{where}: name and dump are required")
-        segments = tuple(
-            Segment(
-                name=str(s["name"]),
-                rom=_int(s["rom"], f"{where}.segment.rom"),
-                end=_int(s["end"], f"{where}.segment.end"),
-                vram=_int(s["vram"], f"{where}.segment.vram"),
-                code=bool(s.get("code", True)),
-            )
-            for s in raw.get("segment", [])
-            if "rnc" not in s
-        )
+        segments = _segments(raw.get("segment", []), where)
         packed = tuple(_packed(s, where) for s in raw.get("segment", []) if "rnc" in s)
         versions.append(
             Version(
@@ -303,4 +328,5 @@ def load(root: Path) -> Project:
         link_map=str(report.get("map", "")),
         skip_objects=_strings(report.get("skip_objects"), "report.skip_objects"),
         blobs_declared=_blobs_declared(root, report),
+        disc=_disc(data),
     )

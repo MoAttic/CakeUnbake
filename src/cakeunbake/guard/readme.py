@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from cakeunbake.guard.finding import Finding
+from cakeunbake.phase1.disccart import problems as disc_problems
 from cakeunbake.phase1.report import KOFI, readme_block_from_carts
 from cakeunbake.project import FILE_NAME, ProjectError, load
 
@@ -216,7 +217,7 @@ def _cart_problems(cart: dict[str, Any]) -> list[str]:
     )
     if parts != cart["rom_size"]:
         out.append(f"parts take {parts} of {cart['rom_size']} image bytes")
-    return out
+    return [*out, *disc_problems(cart)]
 
 
 def _progress_sync_findings(root: Path, text: str) -> list[Finding]:

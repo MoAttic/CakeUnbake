@@ -20,6 +20,8 @@ they count as code and data, but their bytes are not bytes of the ROM, so sums o
 bytes. `blobs.decoded` counts bytes an encoder writes again exactly, and `blobs.estimate` the bytes only a decoder or
 token replay accepted.
 
+A project with a `[disc]` table counts its whole disc: `phase1/disccart.py` grows the cart of the boot program to it.
+
 map-<v>.json is schema 1: every function as `[name, offset, size, percent, path, line]`, and the data and header
 spans by file offset. A tree that names `[report] elf` and `map` has its linked ELF and link map read instead: they give
 the units, symbols, functions and exact data directly (see `phase1/linked.py`). A tree with its own build writes
@@ -44,13 +46,14 @@ from cakeunbake.guard.cheats import TaintCache
 from cakeunbake.guard.lint import tree_cache
 from cakeunbake.guard.source import definitions, strip
 from cakeunbake.phase1.bars import LABEL, linking_row, row, score_row
+from cakeunbake.phase1.decoded import program_blobs
 from cakeunbake.phase1.grade import grade
 from cakeunbake.phase1.known import known_of
 from cakeunbake.phase1.linked import read_linked
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table, read_units, units_path
 from cakeunbake.phase1.padding import container_bucket, program_padding
 from cakeunbake.phase1.spans import merge, overlap, subtract
-from cakeunbake.phase1.weighted import Decoded, overall, split_fill, version_score
+from cakeunbake.phase1.weighted import overall, split_fill, version_score
 from cakeunbake.plugin import ConsolePlugin
 from cakeunbake.program import Program
 from cakeunbake.project import Project, ProjectError, Version
@@ -87,66 +90,8 @@ class Measured:
     data_spans: list[tuple[int, int]]
     unit_functions: list[UnitFunction]
     unit_paths: list[str]
-
-
-def _offset(value: Any, where: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ProjectError(f"{where} must be an integer ROM byte offset, got {value!r}")
-    return value
-
-
-def _entry(item: Any, where: str) -> tuple[int, int, str, str, bool]:
-    if not isinstance(item, dict):
-        raise ProjectError(f"{where} must be an object")
-    missing = [k for k in ("start", "end", "name", "kind", "exact") if k not in item]
-    if missing:
-        raise ProjectError(f"{where} lacks {', '.join(missing)}")
-    start, end = _offset(item["start"], where), _offset(item["end"], where)
-    name, kind, exact = item["name"], item["kind"], item["exact"]
-    if not isinstance(name, str) or not name or not isinstance(kind, str) or not kind:
-        raise ProjectError(f"{where} needs a non empty name and kind")
-    if not isinstance(exact, bool):
-        raise ProjectError(f"{where} needs exact true or false")
-    if end < start:
-        raise ProjectError(f"{where} ends before it starts")
-    return start, end, name, kind, exact
-
-
-def _joined(entries: list[list[Any]]) -> list[list[Any]]:
-    """The entries in ROM order, neighbours of one name and kind joined."""
-    out: list[list[Any]] = []
-    for e in sorted(entries, key=lambda e: (e[1], e[0])):
-        last = out[-1] if out else None
-        if last and last[0] == e[0] and last[3] == e[3] and last[1] + last[2] == e[1]:
-            last[2] += e[2]
-        else:
-            out.append(e)
-    return out
-
-
-def read_decoded(path: Path, head: int, rom_size: int, taken: list[tuple[int, int]]) -> Decoded:
-    """The decoded blob entries of `blobs-decoded.json`, or none when the file is absent.
-
-    Each entry is an object with `start`, `end`, `name`, `kind` and `exact`, by ROM byte offset. Every span is clamped
-    to [head, rom_size], cut by the merged `taken` ranges (code and data) and by the spans claimed before it, exact
-    entries first, so no decoded byte overlaps another region or counts twice.
-    """
-    if not path.is_file():
-        return Decoded([], [])
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise ProjectError(f"{path} is not valid JSON: {exc}") from exc
-    if not isinstance(raw, list):
-        raise ProjectError(f"{path} must be a JSON list of objects")
-    entries = [_entry(item, f"{path} entry {i}") for i, item in enumerate(raw)]
-    out: dict[bool, list[list[Any]]] = {True: [], False: []}
-    claimed = list(taken)
-    for start, end, name, kind, exact in sorted(entries, key=lambda e: not e[4]):
-        pieces = subtract(merge([(start, min(end, rom_size))], head), claimed)
-        out[exact].extend([name, a, b - a, kind] for a, b in pieces)
-        claimed = merge([*claimed, *pieces])
-    return Decoded(_joined(out[True]), _joined(out[False]))
+    image_size: int
+    """The bytes of the measured program, which the map and the overview cover."""
 
 
 def _bucket(exact: int, fuzzy: int, total: int) -> dict[str, int]:
@@ -286,13 +231,7 @@ def measure(
     data_done = sum(b - a for a, b in data_exact)
     packed_rom = _packed_rom(program, packed_rom_spans, unit_functions, data_exact)
     taken = merge([*code_spans, *data_spans, *packed_rom_spans])
-    decoded_file = build_dir / "blobs-decoded.json"
-    if project.blobs_declared and not decoded_file.is_file():
-        raise ProjectError(
-            f"{decoded_file} is not there: this project declares blob decoding, run its blob decoders "
-            "(make blobs-decoded) before cakeunbake report"
-        )
-    decoded, decoded_fill = split_fill(read_decoded(decoded_file, head, len(program.data), taken), program.data)
+    decoded, decoded_fill = split_fill(program_blobs(project, version, program, head, taken), program.data)
     claimed = merge([*taken, *((e[1], e[1] + e[2]) for e in [*decoded.exact, *decoded.estimate])])
     unclaimed = subtract([(head, len(program.data))], claimed)
     fill = [*decoded_fill, *plugin.container_spans(program, subtract(unclaimed, merge(decoded_fill)))]
@@ -363,6 +302,7 @@ def measure(
         data_spans,
         unit_functions,
         code_unit_paths,
+        len(program.data),
     )
 
 
@@ -726,7 +666,7 @@ def write_reports(project: Project, plugin: ConsolePlugin, measured: list[Measur
     lines = []
     for m in measured:
         version = m.cart["version"]
-        size = int(m.cart["rom_size"])
+        size = m.image_size
         head = int(m.cart["header"]["bytes"])
         doc = {
             "schema": 1,

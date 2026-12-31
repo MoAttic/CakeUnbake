@@ -9,6 +9,7 @@ from cakeunbake import host
 from cakeunbake.guard.lint import tree_cache
 from cakeunbake.phase1.load import load_program
 from cakeunbake.phase1.model import MEASURED_COLUMNS, read_table
+from cakeunbake.phase1.disccart import track
 from cakeunbake.phase1.report import MeasureCache, measure, write_reports
 from cakeunbake.phase1.verify import Verdict, verify_version
 from cakeunbake.plugin import ConsolePlugin
@@ -40,7 +41,10 @@ def run_verify(project: Project, plugin: ConsolePlugin, version: str | None = No
 
 def run_report(project: Project, plugin: ConsolePlugin) -> list[str]:
     cache = MeasureCache(project.root, tree_cache(project))
-    measured = [measure(project, plugin, v, load_program(plugin, v), cache) for v in project.versions]
+    measured = []
+    for version in project.versions:
+        program = load_program(plugin, version)
+        measured.append(track(project, plugin, version, program, measure(project, plugin, version, program, cache)))
     return write_reports(project, plugin, measured)
 
 

@@ -19,6 +19,9 @@ from cakeunbake.phase1.weighted import Score, floor_percent, overall
 from cakeunbake.project import ProjectError
 
 
+WHOLE = 100.0
+
+
 def _floor_pct(part: int, total: int) -> float:
     return (10000 * int(part) // int(total)) / 100 if total else 0.0
 
@@ -56,9 +59,9 @@ class Metrics:
         return _floor_pct(self.funcs_matched, self.funcs_total)
 
     @property
-    def blobs_pct(self) -> float | None:
-        """None when no version carries blobs."""
-        return _floor_pct(self.blobs_decoded, self.blobs_total) if self.blobs_total else None
+    def blobs_pct(self) -> float:
+        """A bucket of no bytes has nothing left to match, so it reads whole."""
+        return _floor_pct(self.blobs_decoded, self.blobs_total) if self.blobs_total else WHOLE
 
 
 @dataclass(frozen=True)
@@ -72,13 +75,13 @@ class HistoryEntry:
     code_pct: float
     data_pct: float
     funcs_pct: float
-    blobs_pct: float | None
+    blobs_pct: float
     delta_all_pct: float
     delta_reach_pct: float
     delta_code_pct: float
     delta_data_pct: float
     delta_funcs_pct: float
-    delta_blobs_pct: float | None
+    delta_blobs_pct: float
     funcs_matched: int
     funcs_total: int
     delta_funcs_matched: int
@@ -184,8 +187,7 @@ def extract_history(root: Path, progress_path: str = "progress.json") -> History
             d_code = round(cur.code_pct - prev.code_pct, 2)
             d_data = round(cur.data_pct - prev.data_pct, 2)
             d_funcs = round(cur.funcs_pct - prev.funcs_pct, 2)
-            was, now = prev.blobs_pct, cur.blobs_pct
-            d_blobs = None if was is None or now is None else round(now - was, 2)
+            d_blobs = round(cur.blobs_pct - prev.blobs_pct, 2)
             d_fm = cur.funcs_matched - prev.funcs_matched
             d_ft = cur.funcs_total - prev.funcs_total
             notes = _diff_notes(prev, cur)
@@ -241,10 +243,8 @@ def format_signed(val: float) -> str:
     return f"{sign}{val:.2f}%"
 
 
-def _cell(pct: float | None, delta: float | None) -> str:
-    if pct is None:
-        return "N/A"
-    return f"{pct:.2f}%" if delta is None else f"{pct:.2f}% ({format_signed(delta)})"
+def _cell(pct: float, delta: float) -> str:
+    return f"{pct:.2f}% ({format_signed(delta)})"
 
 
 def format_markdown(history: History) -> str:

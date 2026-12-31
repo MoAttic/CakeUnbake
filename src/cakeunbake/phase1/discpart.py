@@ -1,0 +1,252 @@
+"""The partition of the volume of a disc: every byte of every part of it gets one row.
+
+The console plugin splits the programs, the tree splits its packs in `build/<v>/disc-splits.json` and names what it
+decodes in `build/<v>/blobs-decoded.json`. This module names the rest: the volume, slack, gaps, the tail and filler.
+
+`disc-splits.json` maps a file of the disc to its parts, `{"start", "size", "kind"}` by offset in the file. The parts
+tile the file. A kind is `archive` for the pack format itself, or one of `[disc] blob_kinds`.
+
+`blobs-decoded.json` of a disc is a list of `{"path", "start", "size", "exact", "fields"}`, where `fields` are
+`{"name", "start", "size"}` that tile the span. Only the bytes of a named field earn credit. A field named `rest` is
+bytes the decoder carries along unread. An exact entry also holds `encoded_sha256`, the hash of what the encoder
+writes, which must be the hash of those bytes of the disc.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+from cakeunbake.binary.iso9660 import FILE, GAP, SLACK, TAIL, Iso9660, Span
+from cakeunbake.phase1 import disc
+from cakeunbake.phase1.disc import BLOBS, CONTAINER, DiscError, Row
+from cakeunbake.program import Program
+from cakeunbake.project import DiscSpec
+
+ARCHIVE = "archive"
+UNREAD = "rest"
+UNIT_LIMIT = 16
+"""The longest unit a filler file repeats."""
+PART_KEYS = frozenset({"start", "size", "kind"})
+FIELD_KEYS = frozenset({"name", "start", "size"})
+ENTRY_KEYS = frozenset({"path", "start", "size", "exact", "fields"})
+ENCODED = "encoded_sha256"
+
+
+@dataclass(frozen=True)
+class Inputs:
+    """What a disc is split with. The first program is the boot program."""
+
+    spec: DiscSpec
+    programs: Sequence[Program]
+    splits: dict[str, Any]
+    decoded: list[Any]
+
+
+def read_json(path: Path, kind: type[dict[str, Any]] | type[list[Any]]) -> Any:
+    """The JSON object or list of a build file, or an empty one when the tree writes none."""
+    if not path.is_file():
+        return kind()
+    try:
+        out = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise DiscError(f"{path} is not valid JSON: {error}") from error
+    if not isinstance(out, kind):
+        raise DiscError(f"{path} must hold a JSON {'object' if kind is dict else 'list'}")
+    return out
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _record(item: Any, keys: frozenset[str], where: str) -> dict[str, Any]:
+    """An object with exactly the keys, its `start` and `size` whole numbers of bytes."""
+    if not isinstance(item, dict) or set(item) != keys:
+        raise DiscError(f"{where} takes exactly the keys {', '.join(sorted(keys))}")
+    if not _is_number(item["start"]) or not _is_number(item["size"]) or not item["size"]:
+        raise DiscError(f"{where} needs a start of 0 or more and a size above 0")
+    return item
+
+
+def _tile(parts: Iterable[dict[str, Any]], start: int, size: int, where: str) -> list[dict[str, Any]]:
+    """The parts in order, refused unless they cover the span with no gap and no overlap."""
+    ordered = sorted(parts, key=lambda p: int(p["start"]))
+    edges = [start, *(p["start"] + p["size"] for p in ordered)]
+    if [p["start"] for p in ordered] != edges[:-1] or edges[-1] != start + size:
+        raise DiscError(f"{where}: the parts leave a byte missing or overlap")
+    return ordered
+
+
+def _is_uniform(data: bytes) -> bool:
+    return data == data[:1] * len(data)
+
+
+def _repeats(data: bytes) -> bool:
+    """True when the bytes repeat one unit of at most `UNIT_LIMIT` bytes from start to end."""
+    return any(data[n:] == data[:-n] for n in range(1, UNIT_LIMIT + 1))
+
+
+def _names(program: bytes, name: str) -> bool:
+    """True when a program holds the file name as a path of its own."""
+    wanted = re.escape(name.encode("latin-1"))
+    return re.search(rb"(?:^|[\\/:\x00])" + wanted + rb"(?:;\d+)?(?=\x00)", program, re.I) is not None
+
+
+def _program_rows(span: Span, group: Sequence[Program], boot: Program) -> list[Row]:
+    """The code, data and container rows of a file that holds programs."""
+    out: list[Row] = []
+    for program in group:
+        if not program.processor or program.offset + len(program.data) > span.size:
+            raise DiscError(f"{span.path}: the program {program.name} names no processor or leaves its file")
+        label = program.source if program is boot else program.name
+        owned = Row(CONTAINER, disc.PROGRAMS, span.path, program=label, sha256=disc.digest(program.data))
+        owned = replace(owned, processor=program.processor)
+        at = 0
+        base = span.start + program.offset
+        for region in sorted((r for r in program.regions if not r.nobits and r.size), key=lambda r: r.offset):
+            if region.offset < at or region.offset + region.size > len(program.data):
+                raise DiscError(f"{span.path}: the sections of {label} overlap or leave the program")
+            out.append(replace(owned, start=base + at, size=region.offset - at))
+            bucket = disc.CODE if region.code else disc.DATA
+            out.append(replace(owned, bucket=bucket, kind=disc.PROGRAM, start=base + region.offset, size=region.size))
+            at = region.offset + region.size
+        out.append(replace(owned, start=base + at, size=len(program.data) - at))
+    return _with_envelope(span, [row for row in out if row.size])
+
+
+def _with_envelope(span: Span, rows: list[Row]) -> list[Row]:
+    """The rows plus the bytes of the file outside every program, which are the format of an IOP image."""
+    rows = sorted(rows, key=lambda r: r.start)
+    edges = [(span.start, span.start), *((r.start, r.start + r.size) for r in rows), (span.start + span.size,) * 2]
+    holes = [
+        Row(CONTAINER, disc.PROGRAMS, span.path, end, start - end)
+        for (_, end), (start, _) in pairwise(edges)
+        if start > end
+    ]
+    return [*rows, *holes]
+
+
+class _Partition:
+    def __init__(self, volume: bytes, inputs: Inputs) -> None:
+        self.volume = volume
+        self.inputs = inputs
+        self.filler = {name.upper() for name in inputs.spec.filler}
+        self.groups: dict[str, list[Program]] = {}
+        for program in inputs.programs:
+            self.groups.setdefault(program.source, []).append(program)
+        self.files: dict[str, Span] = {}
+        self.matched: set[str] = set()
+
+    def bytes_of(self, span: Span) -> bytes:
+        return self.volume[span.start : span.start + span.size]
+
+    def rows(self, span: Span) -> list[Row]:
+        if span.kind == FILE:
+            return self.file_rows(span)
+        if span.kind in (SLACK, GAP, TAIL):
+            if _is_uniform(self.bytes_of(span)):
+                return [Row(CONTAINER, disc.FILL, span.path, span.start, span.size)]
+            return [Row(BLOBS, disc.OTHER, span.path, span.start, span.size)]
+        return [Row(CONTAINER, disc.VOLUME, span.path, span.start, span.size)]
+
+    def file_rows(self, span: Span) -> list[Row]:
+        self.files[span.path] = span
+        name = span.path.rsplit("/", 1)[-1].upper()
+        roles = (span.path in self.groups, name in self.filler, span.path in self.inputs.splits)
+        if sum(roles) > 1:
+            raise DiscError(f"{span.path} is named as more than one of a program, filler and a pack")
+        is_program, is_filler, is_pack = roles
+        if is_program:
+            return _program_rows(span, self.groups[span.path], self.inputs.programs[0])
+        if is_filler:
+            return [self.filler_row(span, name)]
+        if is_pack:
+            return self.split_rows(span)
+        return [Row(BLOBS, disc.OTHER, span.path, span.start, span.size)]
+
+    def filler_row(self, span: Span, name: str) -> Row:
+        self.matched.add(name)
+        if not _repeats(self.bytes_of(span)):
+            raise DiscError(f"{span.path} is no filler: it does not repeat one unit of {UNIT_LIMIT} bytes or less")
+        if any(_names(program.data, name) for program in self.inputs.programs):
+            raise DiscError(f"{span.path} is no filler: a program names it")
+        return Row(CONTAINER, disc.FILLER, span.path, span.start, span.size)
+
+    def split_rows(self, span: Span) -> list[Row]:
+        where = f"disc-splits.json {span.path}"
+        listed = self.inputs.splits[span.path]
+        if not isinstance(listed, list):
+            raise DiscError(f"{where} must be a list of parts")
+        out: list[Row] = []
+        for part in _tile([_record(item, PART_KEYS, where) for item in listed], 0, span.size, where):
+            kind, start = part["kind"], span.start + part["start"]
+            if kind == ARCHIVE:
+                out.append(Row(CONTAINER, disc.ARCHIVES, span.path, start, part["size"]))
+            elif kind in self.inputs.spec.blob_kinds:
+                out.append(Row(BLOBS, kind, span.path, start, part["size"]))
+            else:
+                raise DiscError(f"{where}: {kind!r} is not {ARCHIVE} or a kind of [disc] blob_kinds")
+        return out
+
+    def check_claims(self) -> None:
+        """Every program, pack and filler name of the project names a file of the disc."""
+        unknown = sorted((set(self.groups) | set(self.inputs.splits)) - set(self.files))
+        unmatched = sorted(self.filler - self.matched)
+        if unknown or unmatched:
+            raise DiscError(f"the disc holds no file for: {', '.join([*unknown, *unmatched])}")
+
+    def credited(self, rows: list[Row]) -> list[Row]:
+        """The rows with the credit of the decoded entries. No two entries share a byte."""
+        taken: list[tuple[int, int]] = []
+        blobs = [(i, r) for i, r in enumerate(rows) if r.bucket == BLOBS]
+        for item in self.inputs.decoded:
+            entry, start = self.entry_at(item)
+            end = start + entry["size"]
+            held = next((i for i, r in blobs if r.path == entry["path"] and r.start <= start and end <= r.start + r.size), None)
+            if held is None or any(start < b and a < end for a, b in taken):
+                raise DiscError(f"blobs-decoded.json {entry['path']}: the span is no blob of its own on the disc")
+            taken.append((start, end))
+            count = self.named_bytes(entry, start)
+            row = rows[held]
+            is_exact = entry["exact"]
+            rows[held] = replace(
+                row, decoded=row.decoded + count * is_exact, estimate=row.estimate + count * (not is_exact)
+            )
+        return rows
+
+    def entry_at(self, item: Any) -> tuple[dict[str, Any], int]:
+        """A checked decoded entry and the volume offset it starts at."""
+        where = "a blobs-decoded.json entry"
+        is_exact = isinstance(item, dict) and item.get("exact") is True
+        entry = _record(item, ENTRY_KEYS | ({ENCODED} if is_exact else frozenset()), where)
+        if not isinstance(entry["exact"], bool) or entry["path"] not in self.files:
+            raise DiscError(f"{where} needs exact true or false and a path of a file of the disc")
+        return entry, self.files[entry["path"]].start + entry["start"]
+
+    def named_bytes(self, entry: dict[str, Any], start: int) -> int:
+        """The bytes of the named fields of an entry, once an exact one is proven by its encoder."""
+        where = f"blobs-decoded.json {entry['path']} at {entry['start']}"
+        if not isinstance(entry["fields"], list):
+            raise DiscError(f"{where} needs a list of fields")
+        parts = _tile([_record(f, FIELD_KEYS, where) for f in entry["fields"]], entry["start"], entry["size"], where)
+        if not all(isinstance(f["name"], str) and f["name"] for f in parts):
+            raise DiscError(f"{where}: every field needs a name")
+        if entry["exact"] and entry[ENCODED] != disc.digest(self.volume[start : start + entry["size"]]):
+            raise DiscError(f"{where} claims exact, but its encoder does not write the bytes of the disc")
+        return sum(f["size"] for f in parts if f["name"] != UNREAD)
+
+
+def partition(raw: bytes, inputs: Inputs) -> list[Row]:
+    """The rows of `disc.tsv` of a raw disc."""
+    volume = disc.volume_of(raw)
+    spans = Iso9660(volume).spans()
+    made = _Partition(volume, inputs)
+    rows = [row for span in spans for row in made.rows(span)]
+    made.check_claims()
+    return [*disc.headers(raw, volume, inputs.programs[0].source), *made.credited(rows)]

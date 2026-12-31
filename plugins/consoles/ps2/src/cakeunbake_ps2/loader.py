@@ -21,6 +21,8 @@ CONTAINER_SECTIONS = (".reginfo",)
 """Loaded sections that are the format's own records, not data of the game."""
 ELF_MAGIC = b"\x7fELF"
 MODULE_SUFFIX = ".IRX"
+EE, IOP = "r5900", "r3000"
+"""The processor of a program and of a module."""
 
 Container = list[tuple[str, int, str]]
 """The path, size and hash of every file of the disc that held the program."""
@@ -33,8 +35,8 @@ def boot_program(disc: Iso9660) -> str:
     return match.group(1).replace("\\", "/").lstrip("/")
 
 
-def _program(name: str, label: str, elf: Elf, facts: list[tuple[str, str]]) -> Program:
-    """A program of an ELF, with its loaded sections as regions."""
+def _program(name: str, label: str, elf: Elf, facts: list[tuple[str, str]], processor: str = EE) -> Program:
+    """A program of an ELF, with its loaded sections as regions, from the file `label` names."""
     return Program(
         name=name,
         data=elf.data,
@@ -46,6 +48,8 @@ def _program(name: str, label: str, elf: Elf, facts: list[tuple[str, str]]) -> P
             if s.loaded and s.size and s.name not in CONTAINER_SECTIONS
         ],
         elf=elf,
+        source=label,
+        processor=processor,
         facts=[
             ("program", label),
             ("entry point", f"0x{elf.entry:08x}"),
@@ -61,7 +65,8 @@ def _module(path: str, image: bytes) -> Program:
     """The program of an IOP module, named by its path on the disc."""
     module = irx.parse(path, image)
     major, minor = divmod(module.version, 0x100)
-    return _program(path, path, module.elf, [("module", module.name), ("module version", f"{major}.{minor}")])
+    facts = [("module", module.name), ("module version", f"{major}.{minor}")]
+    return _program(path, path, module.elf, facts, IOP)
 
 
 def _image_modules(path: str, image: bytes) -> list[Program]:
@@ -70,7 +75,9 @@ def _image_modules(path: str, image: bytes) -> list[Program]:
     for entry in iopimage.parse(path, image):
         data = image[entry.offset : entry.offset + entry.size]
         if data.startswith(ELF_MAGIC):
-            out.append(_module(f"{path}/{entry.name}", data))
+            module = _module(f"{path}/{entry.name}", data)
+            module.source, module.offset = path, entry.offset
+            out.append(module)
     return out
 
 
@@ -98,6 +105,7 @@ def _from_disc(dump: bytes, named: str) -> list[Program]:
         raise PluginError(f"the dump is no EE program and no disc: {error}") from error
     chosen = named or boot_program(disc)
     main = _program(chosen.rsplit("/", 1)[-1], chosen, irx.read_elf(chosen, disc.read(chosen)), [])
+    main.source = next(e.path for e in disc.files() if e.path.upper() == chosen.lstrip("/").upper())
     main.container = [(e.path, e.size, disc.sha256(e)) for e in disc.files()]
     wanted = chosen.lstrip("/").upper()
     others = (program for e in disc.files() if e.path.upper() != wanted for program in _file_programs(disc, e))

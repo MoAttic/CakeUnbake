@@ -80,6 +80,10 @@ class Ps2Plugin(ConsolePlugin):
         blobs.add_command(subparsers)
 
     @override
+    def programs(self, dump: bytes, version: Version) -> list[Program]:
+        return loader.load(dump, version)
+
+    @override
     def unpack(self, dump: bytes, version: Version) -> Program:
         return loader.load(dump, version)[0]
 

@@ -83,9 +83,9 @@ def test_snapshots_without_container_bytes_are_not_scored(tmp_path: Path) -> Non
     assert history.unscored == 1
     [entry] = history.entries
     assert entry.all_pct == 50.0
-    assert entry.blobs_pct is None
+    assert entry.blobs_pct == 100.0
     table = format_markdown(history)
-    assert "| N/A |" in table
+    assert "| 100.00% (+100.00%) |" in table
     assert "1 earlier snapshots hold no container bytes" in table
 
 
