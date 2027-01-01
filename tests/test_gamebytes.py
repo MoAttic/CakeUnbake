@@ -15,6 +15,15 @@ WORDS = b"\t0x00000001, 0x00000002, 0x00000003, 0x00000004, 0x00000005, 0x000000
 ASM_WORDS = b'\t"\\t.word\\t0x3f800000, 0x00000000\\n"\n'
 
 
+def c_table(words: list[bytes]) -> bytes:
+    rows = (b", ".join(b"0x" + word for word in words[at : at + 8]) for at in range(0, len(words), 8))
+    return b"".join(b"    " + row + b",\n" for row in rows)
+
+
+ROUNDS = gamebytes.SHA256_ROUND_WORDS
+SHA256_SOURCE = b"static const uint32_t K[64] = {\n" + c_table(ROUNDS) + b"};\n"
+
+
 def rules(rel: str, data: bytes) -> list[str]:
     return [finding.rule for finding in gamebytes.content_findings(rel, data)]
 
@@ -36,6 +45,9 @@ def rules(rel: str, data: bytes) -> list[str]:
             b'int u[12] __attribute__((section(".data"))) = {' + b"0x14000000, " * 12 + b"};\n",
             "hygiene.data-dump",
         ),
+        ("src/d.c", c_table([*ROUNDS[:-1], b"c67178f3"]), "hygiene.data-dump"),
+        ("src/e.c", c_table(ROUNDS[:32]), "hygiene.data-dump"),
+        ("src/f.c", WORDS * 2 + c_table(ROUNDS) + WORDS * 2, "hygiene.data-dump"),
     ],
 )
 def test_game_bytes_are_refused(rel: str, data: bytes, rule: str) -> None:
@@ -49,6 +61,8 @@ def test_game_bytes_are_refused(rel: str, data: bytes, rule: str) -> None:
         ("src/a.c", b'__asm__(".include \\"asm/fn/foo.s\\"");\nint f(int x) { return x + 1; }\n'),
         ("data.s", b".word 1\n" * 63),
         ("notes.md", WORDS * 8),
+        ("tools/sha256.c", SHA256_SOURCE),
+        ("src/crlf.c", SHA256_SOURCE.upper().replace(b"\n", b"\r\n")),
     ],
 )
 def test_source_and_docs_images_pass(rel: str, data: bytes) -> None:
