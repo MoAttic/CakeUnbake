@@ -111,7 +111,7 @@ name = "source"
 files = [
     "guard/source.py", "guard/padnames.py", "guard/fields.py", "guard/layout.py", "guard/shadow.py", "guard/cheats.py", "guard/unread.py",
     "guard/cflow/*.py", "guard/units.py", "guard/objects.py", "guard/hardware.py", "guard/stubs.py", "guard/tags.py",
-    "guard/stubfile.py", "guard/handwritten.py",
+    "guard/stubfile.py", "guard/handwritten.py", "guard/scaffold.py",
 ]
 uses = ["base", "binary", "model", "plugin"]
 

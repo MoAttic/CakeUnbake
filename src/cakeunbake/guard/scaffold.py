@@ -9,8 +9,11 @@ is a directive of the list below. An instruction, a second statement or any othe
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from pathlib import PurePosixPath
 
 from cakeunbake.guard.fields import DIRECTIVE
+from cakeunbake.guard.hardware import without_hand_written
 from cakeunbake.guard.source import Hit, line_of, strip
 
 HEADER = "include_asm.h"
@@ -109,3 +112,8 @@ def without_scaffold(text: str, hits: list[Hit], name: str) -> list[Hit]:
         return hits
     lines = _scaffold_lines(text)
     return [h for h in hits if h.rule != "cheat.inline-asm" or h.line not in lines]
+
+
+def without_exempt_asm(text: str, hits: list[Hit], listed: Mapping[str, frozenset[str]], source: str) -> list[Hit]:
+    """The hits of one file without the inline assembly of its hand-written routines and its scaffolding."""
+    return without_scaffold(text, without_hand_written(text, hits, listed, source), PurePosixPath(source).name)

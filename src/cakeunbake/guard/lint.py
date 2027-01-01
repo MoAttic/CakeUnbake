@@ -71,8 +71,7 @@ from cakeunbake.guard.cheats import (
 )
 from cakeunbake.guard.fields import Readers
 from cakeunbake.guard.handwritten import hand_written
-from cakeunbake.guard.hardware import without_hand_written
-from cakeunbake.guard.scaffold import without_scaffold
+from cakeunbake.guard.scaffold import without_exempt_asm
 from cakeunbake.guard.source import Definition, definitions, in_library, language, line_of, strip
 from cakeunbake.guard.stubfile import stub_reason
 from cakeunbake.guard.tags import AUTHENTICITY_RULE, PARAM_TAG, authenticity_problems, doc_parts, docblock
@@ -285,8 +284,7 @@ def scan_file(
     scan.placeholders += [("INCLUDE_ASM", line_of(code, m.start())) for m in INCLUDE_ASM.finditer(code)]
     path = project.root / rel
     given = included_macros(project.root, path, project.include, cache) if path.is_file() else []
-    hits = without_hand_written(text, c_hits(text, given, cache.hardware), cache.hand_written, rel)
-    hits = without_scaffold(text, hits, name)
+    hits = without_exempt_asm(text, c_hits(text, given, cache.hardware), cache.hand_written, rel)
     scan.findings += [Finding(rel, h.line, h.rule, h.text) for h in hits]
     scan.findings += [
         Finding(rel, h.line, h.rule, f"{h.text} is a machine generated name, name what it holds")
