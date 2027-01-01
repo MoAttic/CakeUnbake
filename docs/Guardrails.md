@@ -16,7 +16,7 @@ Grading has no extra progress bar. A function is exact only when its bytes match
 - A cheat: `cheat.*` rules such as inline assembly, `FAKEMATCH`, raw pointer offsets and byte indexing.
 - A variable pinned to a register, such as `register int x asm("$3")`, in any spelling of the keyword. It counts as `cheat.inline-asm`.
 - A use of a macro that expands to inline assembly, by itself or through another macro, in the file or in a header it includes. It counts as `cheat.inline-asm` in the function that uses it.
-- An assembler macro outside every body, such as `__asm__(".macro sw reg,slot ...")` at file scope, that takes the name of an instruction. It counts as `cheat.inline-asm` in each function it reaches. See [Assembler macros outside a body](#assembler-macros-outside-a-body).
+- An assembler macro outside every body, such as `__asm__(".macro sw reg,slot ...")` at file scope, that takes the name of an instruction. It counts as `cheat.inline-asm` in each function it reaches. See [Assembler macros outside a body](InlineAsm.md#assembler-macros-outside-a-body).
 - A cheat in an `inline` helper of the same file. The compiler puts the helper inside each function that calls it, so each of those is dirty too.
 - A machine name such as `uVar1`, `local_20` or `param_1`, and a decompiler temporary such as `temp_*` or `var_*`.
 - A `.pad` or `.gap` access, and an inline struct with a `pad`, `gap` or `unk` array.
@@ -66,32 +66,9 @@ It is then no finding and demotes no function, but only while the C source of th
 
 A function that nothing names may be called through any pointer with as many arguments, unless every value of that pointer is a function the tree names. A field at the same offset of an unrelated struct refuses nothing. The proof takes an index into an array that does not stand beside the range to stay inside that array, and it does not see DMA. The value that data gives a range is not a read.
 
-## Assembler macros outside a body
+## Inline assembly
 
-An assembler macro named for an instruction rewrites that instruction in the compiler output below it. The function reads as plain C, but its bytes come from the macro, so it counts fuzzy.
-
-- The macro reaches the next function when it purges itself or when a condition inside it ends it.
-- Any other macro reaches every function up to a file scope `.purgem` of its name, or up to the end of the file.
-- A helper macro that puts such a macro in place counts the same way, up to the `.purgem` of the helper.
-- The text is read through the C macros of the file and of the headers it includes, `#op` strings too.
-- A macro in an included header starts at the `#include` line.
-- A macro inside `#if` counts for every version, as inline assembly in a body does.
-- A macro with any other name, such as `glabel`, changes no compiled function and is not counted here.
-
-## Hardware instructions
-
-- `[guard] hardware_asm` lists the instructions that no compiler emits from C, such as `sync`, `sync.l` and `sync.p`.
-- A macro whose whole body is one `__asm__` statement of one listed instruction is no `cheat.inline-asm`, where it is defined or used.
-- The instruction MAY take operands, such as `mfc0 %0,$12` with `"=r"(status)`. Each operand is a parameter of the macro with one plain constraint, and the instruction MUST name every one of them.
-- A clobber, an operand that is read and written, a line break, a separator and a second instruction all stay a cheat.
-- All other inline assembly stays a cheat, and so does a listed instruction written outside such a macro, outside a listed hand-written routine.
-
-## Hand-written routines
-
-- `[guard] hand_written` lists routines that are hand-written assembly in the original, each as `path:function`.
-- The body of each MUST hold a comment that starts `Hand-written assembly:` and says why.
-- Inside a listed body, inline assembly is no `cheat.inline-asm`. Every other rule still judges it.
-- An entry that names no file, no function or a body without that comment stops every guard.
+[Inline assembly](InlineAsm.md) says which assembly is no cheat: listed hardware instructions, listed hand-written routines and the `INCLUDE_ASM` scaffolding.
 
 ## Budgets
 

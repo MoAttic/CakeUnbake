@@ -7,6 +7,7 @@
 - [N64 Parity](N64Parity)
 - [Shim Removal](Phase4ShimRemoval)
 - [Guardrails](Guardrails)
+- [Inline Assembly](InlineAsm)
 - [Handoff](Handoff)
 - [Meta](Meta)
 - [Code Sourced Handbook](CodeSourcedHandbook)

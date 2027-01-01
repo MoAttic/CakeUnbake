@@ -24,6 +24,7 @@ Every game runs across two repositories that overlap naturally: the **Decomp** r
 - [N64 Parity](N64Parity): The two witnesses of a cartridge, one that reads it by the data files of its decomp and one that runs it.
 - [Shim Removal](Phase4ShimRemoval): Display timing and the stick mouse leave first. Then the gates of Phases 3 through 6 delete `shim/` and keep console saves.
 - [Guardrails](Guardrails): Exact versus fuzzy grading with clean code rules folded in: a byte exact function with dirty source counts fuzzy, and which rules take a budget.
+- [Inline Assembly](InlineAsm): Which assembly is no `cheat.inline-asm`: hardware instructions, hand-written routines and the `INCLUDE_ASM` scaffolding.
 - [Handoff](Handoff): The three layer guardrail stack, what `cakeunbake check` runs, and the workflow for a contributor who takes over a decomp.
 - [Meta](Meta): The one home of every documentation rule: folder, file names, generated pages, the Findings folder, the Home overview SVG link, wording limits, and the `wiki.no-meta-leak` gate.
 - [Code Sourced Handbook](CodeSourcedHandbook): The inline `@behavior`, `@invariant`, `@bug`, `@hazard` and `@blob` docblock tags, the binary anatomy they generate (Header, Blobs, Artifacts, the mirrored Source tree and Findings), and the hard `cakeunbake check` gate.
