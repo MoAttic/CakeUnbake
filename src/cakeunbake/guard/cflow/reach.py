@@ -137,7 +137,11 @@ class Reach:
         parameter of a dead function holds nothing, and it gives nothing to the places it is copied to.
         """
         for node in sorted(sources - self._unentered):
-            if self._graph.keys[node][0] in _GIVEN and (not self._graph.back[node] or node in self._hollow):
+            given = self._graph.keys[node][0] in _GIVEN
+            unfed = not self._graph.back[node]
+            hollow = node in self._hollow
+            valueless = unfed or hollow
+            if given and valueless:
                 return f"no code gives {self._where(node)} a value, so what it points at as {record} is not known"
         return ""
 
