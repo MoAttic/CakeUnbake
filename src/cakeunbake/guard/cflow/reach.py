@@ -54,6 +54,14 @@ class Reach:
                 self._pointers.setdefault(kind.base, []).append(node)
         self._families: dict[str, Family] = {}
         self._join_twins()
+        self._unentered, self._hollow = self._never_given(program.dead)
+
+    def _never_given(self, dead: frozenset[str]) -> tuple[set[int], set[int]]:
+        """The parameters of the dead functions, and the places that get a value from nothing but those."""
+        graph = self._graph
+        unentered = {n for n, key in enumerate(graph.keys) if key[0] == PARAMETER and key[1] in dead}
+        roots = (n for n in range(len(graph.keys)) if not graph.back[n] and n not in unentered)
+        return unentered, graph.reach(unentered) - graph.reach(roots)
 
     def refuse(self, record: str, slot: Field) -> None:
         """Raise `Unproven` when code can reach the bytes of this field of a struct."""
@@ -125,10 +133,11 @@ class Reach:
     def _unknown(self, record: str, sources: set[int]) -> str:
         """Why it is not known what a pointer to the object holds: no code gives one of its sources a value.
 
-        Something sets it all the same, by another name or by address, and may read the object as anything.
+        Something sets it all the same, by another name or by address, and may read the object as anything. The
+        parameter of a dead function holds nothing, and it gives nothing to the places it is copied to.
         """
-        for node in sorted(sources):
-            if self._graph.keys[node][0] in _GIVEN and not self._graph.back[node]:
+        for node in sorted(sources - self._unentered):
+            if self._graph.keys[node][0] in _GIVEN and (not self._graph.back[node] or node in self._hollow):
                 return f"no code gives {self._where(node)} a value, so what it points at as {record} is not known"
         return ""
 

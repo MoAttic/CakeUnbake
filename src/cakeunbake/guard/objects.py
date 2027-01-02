@@ -1,4 +1,4 @@
-"""Whether code can reach a global object by its address and not by its name.
+"""Whether code can reach a global object, or enter a function, by its address and not by its name.
 
 A number in the source, or a second name that the linker gives the same bytes, points at an object without saying so.
 `versions/<v>/symbols.tsv` tells where each object lies, so no dump is needed to find one.
@@ -30,10 +30,10 @@ class Objects:
             numbers.update(int(found, 0) for found in _NUMBER.findall(text))
         self._numbers = sorted(numbers | {number | _HIGH for number in numbers})
         folders = [project.version_dir(version.name) for version in project.versions]
+        self._symbols = [read_symbols(folder) for folder in folders if (folder / "symbols.tsv").is_file()]
         self._maps = [
-            sorted((one for one in read_symbols(folder) if one.kind != "func"), key=lambda one: one.address)
-            for folder in folders
-            if (folder / "symbols.tsv").is_file()
+            sorted((one for one in symbols if one.kind != "func"), key=lambda one: one.address)
+            for symbols in self._symbols
         ]
 
     def stranger(self, name: str) -> str:
@@ -47,6 +47,32 @@ class Objects:
                     if why:
                         return why
         return "" if found else f"no symbols.tsv says where {name} lies"
+
+    def entry(self, name: str) -> str:
+        """How a function may be entered without its name, or an empty string.
+
+        Only a `local` symbol is out of reach for the other objects, those this cannot see too.
+        """
+        found = False
+        for symbols in self._symbols:
+            for one in symbols:
+                if one.name == name and one.kind == "func":
+                    found = True
+                    why = self._entered(one, symbols)
+                    if why:
+                        return why
+        return "" if found else f"no symbols.tsv says where {name} lies"
+
+    def _entered(self, one: Symbol, symbols: list[Symbol]) -> str:
+        if dict(one.extra).get("binding") != "local":
+            return f"no symbols.tsv binding says {one.name} is local"
+        at = bisect_left(self._numbers, one.address)
+        if at < len(self._numbers) and self._numbers[at] < one.address + max(one.size, 1):
+            return f"the number 0x{self._numbers[at]:X} is an address inside {one.name}"
+        for other in symbols:
+            if other.address == one.address and other.name != one.name and other.name in self._words:
+                return f"{other.name} is a second name for {one.name}"
+        return ""
 
     def _inside(self, one: Symbol, symbols: list[Symbol]) -> str:
         if not one.size:

@@ -52,6 +52,7 @@ It is then no finding and demotes no function, but only while the C source of th
 - **Line:** other ranges and fields that code names MAY share the line. One refused range refuses every range of the line.
 - **Source:** the tree has no unmapped unit and no `INCLUDE_ASM`, and the source of every code unit of `units.tsv` is in it. Units outside the source folder, such as an SDK, are read too. The struct is named and defined once, and the range is in no union and no struct written in place.
 - **Offset:** it follows from the type definitions, bitfields and `aligned(N)` included. Any other attribute, a conditional in a body or an unknown type refuses.
+- **Dead functions:** an uncalled function may be called through any pointer of its kind, unless no code, string or assembly names it, `symbols.tsv` says it is `local`, no number or second name gives its address, every data unit has its source and no C file includes `asm/`.
 
 `guard/cflow` follows every pointer of the tree through casts, `void *` and integer variables, fields, unions, arguments, results and calls through pointers. It reads each file with the names its own includes give it, and each branch of each conditional the way a build takes it. These refuse a range:
 

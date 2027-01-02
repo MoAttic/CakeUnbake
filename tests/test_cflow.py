@@ -67,7 +67,7 @@ def judge(code: str, record: str = "Player", name: str = "unread8", assembly: st
     """Why the range is refused, or an empty string."""
     text = strip(TYPES + code + called(code))
     layouts = Layouts([text], 4)
-    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [])
+    program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [], lambda _: "not judged")
     slot = next(f for f in layouts.shape(record).fields if f.name == name)
     named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
     try:
@@ -232,7 +232,7 @@ def tree(files: dict[str, str]) -> str:
     use = '#include "game.h"\nvoid Callers(void) { g_player.speed = 0; g_player.next = &g_player; }\n'
     every = {"include/game.h": TYPES, "callers.c": use, **files}
     texts = [(path, text, strip(text)) for path, text in every.items()]
-    program = Program(texts, [], ["include"])
+    program = Program(texts, [], lambda _: "not judged", ["include"])
     layouts = Layouts([one.code for one in program.sources.files], 4)
     slot = next(f for f in layouts.shape("Player").fields if f.name == "unread8")
     try:

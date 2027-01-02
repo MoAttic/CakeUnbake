@@ -11,24 +11,26 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from cakeunbake.language import is_header
-from cakeunbake.phase1.model import read_units
+from cakeunbake.phase1.model import Unit, read_units
 from cakeunbake.project import Project
 
 _INCLUDE = re.compile(r"^[ \t]*#[ \t]*include[ \t]*[\"<]([^\">\n]+)[\">]", re.M)
 
 
 def all_sources(project: Project, tracked: list[Path]) -> tuple[list[Path], str]:
-    """The tracked files, then those of the code units that are not among them, with the headers they include.
+    """The tracked files, then those of the units that are not among them, with the headers they include.
 
-    The second value names a unit whose source is not in the tree, or is empty when every unit has one.
+    The second value names a code unit whose source is not in the tree, or is empty when every one has its source.
+    A data unit is read too, since its tables may hold the address of a function.
     """
     known = set(tracked)
     found: list[Path] = []
     missing = ""
-    for name in sorted(_code_units(project)):
+    code = _code_units(project)
+    for name in sorted(code | _data_units(project)):
         path = _first(name, (project.root, project.src))
         if path is None:
-            missing = missing or name
+            missing = missing or (name if name in code else "")
         elif path not in known:
             known.add(path)
             found.append(path)
@@ -41,10 +43,23 @@ def all_sources(project: Project, tracked: list[Path]) -> tuple[list[Path], str]
     return [*tracked, *found], missing
 
 
-def _code_units(project: Project) -> set[str]:
+def unseen_data(project: Project) -> str:
+    """A data unit whose source is not in the tree, so that it may hold any address, or an empty string."""
+    names = sorted(_data_units(project))
+    return next((name for name in names if _first(name, (project.root, project.src)) is None), "")
+
+
+def _data_units(project: Project) -> set[str]:
+    return {unit.path for unit in _units(project) if unit.kind != "code"}
+
+
+def _units(project: Project) -> list[Unit]:
     folders = [project.version_dir(version.name) for version in project.versions]
-    units = [unit for folder in folders if (folder / "units.tsv").is_file() for unit in read_units(folder)]
-    return {unit.path for unit in units if unit.kind == "code" and not unit.path.startswith("unmapped/")}
+    return [unit for folder in folders if (folder / "units.tsv").is_file() for unit in read_units(folder)]
+
+
+def _code_units(project: Project) -> set[str]:
+    return {unit.path for unit in _units(project) if unit.kind == "code" and not unit.path.startswith("unmapped/")}
 
 
 def _first(name: str, folders: Iterable[Path]) -> Path | None:

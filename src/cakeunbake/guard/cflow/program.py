@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from cakeunbake.guard.cflow.calls import Calls
+from cakeunbake.guard.cflow.dead import Mentions
 from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN
 from cakeunbake.guard.cflow.sources import File, Readings, Sources
 from cakeunbake.guard.cflow.statements import Statements
@@ -58,10 +59,17 @@ class _Names:
 
 
 class Program:
-    """The pointers of a tree. `files` is each C file with its text and stripped code, `assembly` each other source."""
+    """The pointers of a tree. `files` is each C file with its text and stripped code, `assembly` each other source.
+
+    `entry` says how a function that the tree never names may still be entered, or gives an empty string.
+    """
 
     def __init__(
-        self, files: list[tuple[str, str, str]], assembly: list[tuple[str, str]], include: Sequence[str] = ()
+        self,
+        files: list[tuple[str, str, str]],
+        assembly: list[tuple[str, str]],
+        entry: Callable[[str], str],
+        include: Sequence[str] = (),
     ) -> None:
         self.world = World(TypeTable())
         self.graph = self.world.graph
@@ -84,6 +92,8 @@ class Program:
         for one in self.sources.files:
             self._read_file(one)
         self._read_assembly(assembly)
+        self.dead = self._dead([text for _, text, _ in files], [text for _, text in assembly], entry)
+        """The functions that nothing can enter, by the name their nodes carry."""
         self._close()
 
     # Text.
@@ -296,11 +306,18 @@ class Program:
 
     # What only the whole tree can say.
 
+    def _dead(self, sources: list[str], assembly: list[str], entry: Callable[[str], str]) -> frozenset[str]:
+        """The functions with no call, no address taken, no other mention and no other way in."""
+        mentions = Mentions(sources, assembly, [words for words, _ in self.lost])
+        unused = self.world.bodies - self.world.direct - self.world.taken
+        named = {key: key.rsplit(":", 1)[-1] for key in unused}
+        return frozenset(key for key, name in named.items() if not mentions.names(name) and not entry(name))
+
     def _close(self) -> None:
         self._link_unions()
         self._mark_outside()
         self.graph.settle()
-        Calls(self.world).link()
+        Calls(self.world).link(self.dead)
         self.graph.settle()
 
     def _link_unions(self) -> None:

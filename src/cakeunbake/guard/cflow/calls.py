@@ -14,8 +14,8 @@ class Calls:
         self.world = world
         self.graph = world.graph
 
-    def link(self) -> None:
-        """Join each call through a pointer to the functions the pointer may hold."""
+    def link(self, dead: frozenset[str]) -> None:
+        """Join each call through a pointer to the functions the pointer may hold. Nothing holds a `dead` one."""
         world, graph = self.world, self.graph
         linked: set[tuple[int, str]] = set()
         calls: dict[int, list[int]] = {}
@@ -35,7 +35,7 @@ class Calls:
                 self._link(number, key)
             linked |= found
         reached_names = {key for _, key in linked}
-        loose = sorted(world.bodies - world.direct - reached_names)
+        loose = sorted(world.bodies - world.direct - reached_names - dead)
         for number, call in enumerate(world.indirect):
             if not self._is_certain(call.callee):
                 self._link_loose(number, loose)
@@ -55,7 +55,7 @@ class Calls:
         self.graph.flow(self.graph.node(RETURN, key), call.result)
 
     def _link_loose(self, number: int, loose: list[str]) -> None:
-        """A function that nothing in the tree calls may be what any pointer of its kind holds."""
+        """A function that nothing calls, but that may be entered, may be what any pointer of its kind holds."""
         call = self.world.indirect[number]
         for place, value in enumerate(call.arguments):
             if value.nodes:

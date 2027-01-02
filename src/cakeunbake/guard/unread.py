@@ -10,7 +10,9 @@ refusal with its reason:
 - no pointer to the struct, or to a struct that holds it, is read as bytes, as a number or as another struct with a
   field there, and none leaves the C code of the tree (`guard/cflow`),
 - no index or pointer step leaves the field beside it,
-- every pointer to the struct gets its value from code of the tree,
+- every pointer to the struct gets its value from code of the tree, but for the parameters of a dead function: one
+  that nothing names, whose symbol is local and whose address no number or second name gives (`guard/cflow/dead.py`),
+  in a tree that holds the source of all its data,
 - code names every global object of the struct, and no number or second name points inside one (`guard/objects.py`).
 
 The proof reads no dump, so it gives the same answer in every checkout.
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 
 from cakeunbake import plugin
 from cakeunbake.guard.cflow.program import Program
@@ -30,6 +33,7 @@ from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
 from cakeunbake.guard.objects import Objects
 from cakeunbake.guard.padnames import Member, is_unread_name
 from cakeunbake.guard.source import Hit, line_of, strip
+from cakeunbake.guard.units import unseen_data
 from cakeunbake.language import for_path
 from cakeunbake.plugin import PluginError
 from cakeunbake.project import Project
@@ -37,6 +41,7 @@ from cakeunbake.project import Project
 UNREAD_TAG = re.compile(r"@unread\b")
 PAD_RULE = "structure.header-pad-struct"
 _WAY = re.compile(rf"{WAY}\d+")
+_ASM_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*["<]asm/', re.M)
 
 
 class _Tree:
@@ -50,9 +55,9 @@ class _Tree:
         source = [one for one in files if _is_c(one[0])]
         include = [one.relative_to(project.root).as_posix() for one in project.include]
         assembly = [(path, text) for path, text, _ in files if not _is_c(path)]
-        program = Program(source, assembly, include)
-        self.layouts = Layouts([one.code for one in program.sources.files], _long_bytes(project))
         objects = Objects(project, [code for _, _, code in files])
+        program = Program(source, assembly, _entry(project, source, objects), include)
+        self.layouts = Layouts([one.code for one in program.sources.files], _long_bytes(project))
         self.reach = Reach(program, self.layouts, readers.reads, objects.stranger)
         self.defined = Counter(name for _, _, code in source for one in struct_defs(code) for name in set(one.names))
 
@@ -115,6 +120,16 @@ class Slots:
         if member.name != name:
             raise Unproven(f"an unread range is named by its offset, so call it {name}")
         tree.reach.refuse(owner, slot)
+
+
+def _entry(project: Project, source: list[tuple[str, str, str]], objects: Objects) -> Callable[[str], str]:
+    """How a function that the tree never names may be entered. Data that is not in the tree may name any."""
+    data = unseen_data(project)
+    unseen = f"the source of the data unit {data} is not here" if data else ""
+    taken = next((path for path, text, _ in source if _ASM_INCLUDE.search(text)), "")
+    if taken and not unseen:
+        unseen = f"{taken} includes assembly that is not here"
+    return (lambda _: unseen) if unseen else objects.entry
 
 
 def _long_bytes(project: Project) -> int:
