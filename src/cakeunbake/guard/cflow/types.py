@@ -118,6 +118,10 @@ class TypeTable:
     records: dict[str, Record] = field(default_factory=dict)
     tags: set[str] = field(default_factory=set)
     typeof: Callable[[list[str]], CType] | None = None
+    unsure: dict[str, str] = field(default_factory=dict)
+    """Each struct with a field that two editions declare with types of two kinds, and that field."""
+    _met: dict[tuple[str, str], CType] = field(default_factory=dict)
+    _nested: dict[tuple[str, ...], str] = field(default_factory=dict)
     _known: dict[str, CType | None] = field(default_factory=dict)
 
     def define(self, name: str, kind: CType) -> None:
@@ -155,6 +159,21 @@ class TypeTable:
             return kind
         core = self.named(kind.base)
         return replace(core, steps=(*kind.steps, *core.steps))
+
+    def forget(self) -> None:
+        """Drop what the first passes met, when not every type name was known."""
+        self._met.clear()
+        self.unsure.clear()
+
+    def meet(self, record: str, name: str, kind: CType) -> None:
+        """Compare the type of a field with the one another edition gives it. Only the lengths of arrays may differ."""
+        flat = replace(kind, steps=tuple(-1 if isinstance(step, int) else step for step in kind.steps))
+        if self._met.setdefault((record, name), flat) != flat:
+            self.unsure.setdefault(record, name)
+
+    def inner(self, record: str, declaration: list[str]) -> str:
+        """The name of a struct written inside another. One that two editions declare alike has one name."""
+        return self._nested.setdefault((record, *declaration), f"{record}.{len(self._nested) + 1}")
 
     def member(self, record: str, name: str) -> tuple[str, CType] | None:
         """The record that declares a field and the type of the field."""
@@ -251,19 +270,22 @@ class TypeReader:
     def record(self, name: str, union: bool, tokens: list[str]) -> None:
         """Keep the fields of one struct or union body."""
         record = self.table.records.setdefault(name, Record(union))
+        self.table.meet(name, "", CType(str(union)))
         cursor = Cursor(tokens)
-        nested = 0
         while cursor.peek():
             if cursor.accept(";"):
                 continue
-            nested += 1
-            base = self.specifier(cursor, f"{name}.{nested}")
+            start = cursor.at
+            owner = self.table.inner(name, cursor.until(frozenset({";"})))
+            cursor.at = start
+            base = self.specifier(cursor, owner)
             if cursor.accept(";"):
                 inner = self.table.records.get(base.base)
                 if inner is not None and not base.steps:
                     record.fields.update(inner.fields)
                 continue
             for one in self.declarators(cursor, base):
+                self.table.meet(name, one.name, one.type)
                 record.fields[one.name] = (name, one.type)
             cursor.expect(";")
 

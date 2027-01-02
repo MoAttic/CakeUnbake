@@ -50,8 +50,9 @@ It is then no finding and demotes no function, but only while the C source of th
 
 - **Name:** an unread range MUST take this one name. A bitfield that starts inside a byte adds its first bit, as in `unread8_3`. A field that code touches MUST NOT take the name or the tag, and `@unread` on such a field is a finding of its own.
 - **Line:** other ranges and fields that code names MAY share the line. One refused range refuses every range of the line.
-- **Source:** the tree has no unmapped unit and no `INCLUDE_ASM`, and the source of every code unit of `units.tsv` is in it. Units outside the source folder, such as an SDK, are read too. The struct is named and defined once, and the range is in no union and no struct written in place.
-- **Offset:** it follows from the type definitions, bitfields and `aligned(N)` included. Any other attribute, a conditional in a body or an unknown type refuses.
+- **Source:** the tree has no unmapped unit and no `INCLUDE_ASM`, and the source of every code unit of `units.tsv` is in it. Units outside the source folder, such as an SDK, are read too. The struct is named, one file defines it, once in each edition, and the range is in no union and no struct written in place.
+- **Offset:** it follows from the type definitions, bitfields and `aligned(N)` included. Any other attribute or an unknown type refuses.
+- **Editions:** `#ifdef`, `#ifndef` and `defined()` MAY stand in a body, around a definition or around the `#define` of an array length. The proof works the layout out for every set of the names they ask for, and the range must hold in each edition that has it. A range that moves with the edition needs its own line and name for each offset. A condition on a value (`VERSION == 2`), more than five names, or a field with two types refuses.
 - **Dead functions:** an uncalled function may be called through any pointer of its kind, unless no code, string or assembly names it, `symbols.tsv` says it is `local`, no number or second name gives its address, every data unit has its source and no C file includes `asm/`.
 
 `guard/cflow` follows every pointer of the tree through casts, `void *` and integer variables, fields, unions, arguments, results and calls through pointers. It reads each file with the names its own includes give it, and each branch of each conditional the way a build takes it. These refuse a range:
@@ -64,6 +65,13 @@ It is then no finding and demotes no function, but only while the C source of th
 - A global object of the struct that no code names, since something else must read it, such as a load from the cartridge. So does an object that `symbols.tsv` does not place, and one with a number or a second linker name inside its bytes.
 - A pointer made from a fixed address.
 - Any of these on a struct that holds the struct by value. A holder with no name of its own refuses.
+
+Two kinds of pointer count as objects of their own, when the code proves it:
+
+- **Allocators:** a call gives a new object when every path of the function moves a cursor forward over the bytes it gives. All other code that names the cursor or the pool must only move the cursor forward, start it over or measure distances. Two cursors with one start, a cursor that moves back or is saved, and a read of the pool refuse. The size in the call must be a whole number of the struct, as in `n * sizeof(Player)`.
+- **Tables in front of a header:** `(Part *)model - model->count` is a table that ends at the header when the count comes from a field of the header's struct alone. The header must not step, be read as bytes or as a part, or have a second kind of table. A global header with nothing known in front refuses. A range of the header itself stays refused.
+
+The proof takes it that no code uses an object after its pool starts over, and that cursors which start at different places of one pool never cross. It does not check either.
 
 A function that nothing names may be called through any pointer with as many arguments, unless every value of that pointer is a function the tree names. A field at the same offset of an unrelated struct refuses nothing. The proof takes an index into an array that does not stand beside the range to stay inside that array, and it does not see DMA. The value that data gives a range is not a read.
 

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
 from cakeunbake.guard.cflow.types import UNNAMED, TypeTable
-from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
+from cakeunbake.guard.editions import PLAIN, Absent, Build, Unproven
+from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Shape
 
 _MOST_ELEMENTS = 1024
 
@@ -52,26 +53,49 @@ class Records:
     def __init__(self, types: TypeTable, layouts: Layouts) -> None:
         self._types = types
         self._layouts = layouts
-        self._places: dict[str, tuple[Place, ...] | str] = {}
-        self._holders: dict[str, list[tuple[str, Place]]] | None = None
+        self._places: dict[tuple[str, Build], tuple[Place, ...] | str] = {}
+        self._holders: dict[str, list[str]] | None = None
+        self._build = PLAIN
 
     def core(self, name: str) -> str:
         """The one name of a struct, whichever of its names this is."""
         return self._types.named(name).base
 
-    def places(self, record: str) -> tuple[Place, ...]:
-        """Every field of a struct, down through the structs it holds by value."""
-        if record not in self._places:
+    def each[T](self, read: Callable[[], T]) -> list[T]:
+        """What `read` gives in each edition that the layouts it asks for tell apart."""
+
+        def judge(build: Build) -> T:
+            outer, self._build = self._build, build
             try:
-                self._places[record] = tuple(self._down(record, self._layouts.shape(record).fields, 0))
-            except Unproven as why:
-                self._places[record] = str(why)
-        found = self._places[record]
+                return read()
+            finally:
+                self._build = outer
+
+        return list(self._layouts.each(judge).values())
+
+    def shape(self, record: str) -> Shape:
+        """The layout of a struct in the edition that is read."""
+        return self._layouts.shape(record, self._build)
+
+    def places(self, record: str) -> tuple[Place, ...]:
+        """Every field of a struct, down through the structs it holds by value. An edition without it has none."""
+        key = (record, self._build)
+        try:
+            fields = self.shape(record).fields
+            if key not in self._places:
+                self._places[key] = tuple(self._down(record, fields, 0))
+        except Absent:
+            return ()
+        except Unproven as why:
+            self._places[key] = str(why)
+        found = self._places[key]
         if isinstance(found, str):
             raise Unproven(f"the layout of {record} is not known: {found}")
         return found
 
     def _down(self, record: str, fields: Iterable[Field], at: int) -> Iterator[Place]:
+        if record in self._types.unsure:
+            raise Unproven(f"{self._types.unsure[record] or 'its body'} has two types in the editions")
         for one in fields:
             declared = self._types.member(record, one.name)
             if declared is None:
@@ -84,34 +108,16 @@ class Records:
             yield Place(owner, one.name, inner, Span(start, start + size), stride, not one.stride)
             yield from self._down(inner, one.parts, start) if one.parts else ()
 
-    def holding(self, name: str) -> list[tuple[str, Place]]:
-        """Every struct that holds one of these by value, at any depth, with where."""
+    def holding(self, name: str) -> Iterator[tuple[str, Place]]:
+        """Every struct that holds one of these by value, at any depth, with where. One not known refuses."""
         if self._holders is None:
             self._holders = {}
-            for outer in {self.core(one) for one in self._layouts.holders()}:
-                self._hold(outer)
-            for outer in [
-                one for one in self._types.records if one.startswith(UNNAMED) and "." not in one[len(UNNAMED) :]
-            ]:
+            unnamed = {one for one in self._types.records if one.startswith(UNNAMED) and "." not in one[len(UNNAMED) :]}
+            for outer in sorted(unnamed | {self.core(one) for one in self._layouts.holders()}):
                 for kind in self._held(outer, set()):
-                    self._holders.setdefault(kind, []).append(
-                        (outer, Place(outer, "", kind, Span(0, 0), 0, single=True))
-                    )
-        found = self._holders.get(name, [])
-        for outer in {one for one, _ in found}:
-            self.places(outer)
-        return found
-
-    def _hold(self, outer: str) -> None:
-        """Keep what a struct holds. One whose layout is not known still counts, so that it refuses."""
-        holders = self._holders if self._holders is not None else {}
-        try:
-            for place in self.places(outer):
-                if place.kind:
-                    holders.setdefault(place.kind, []).append((outer, place))
-        except Unproven:
-            for kind in self._held(outer, set()):
-                holders.setdefault(kind, []).append((outer, Place(outer, "", kind, Span(0, 0), 0, single=True)))
+                    self._holders.setdefault(kind, []).append(outer)
+        for outer in self._holders.get(name, []):
+            yield from ((outer, place) for place in self.places(outer) if place.kind == name)
 
     def _held(self, outer: str, seen: set[str]) -> set[str]:
         record = self._types.records.get(outer)
@@ -122,9 +128,12 @@ class Records:
         return seen
 
     def known(self, record: str) -> tuple[Place, ...]:
-        """The places of a struct, or none when its layout is not known. No range of such a struct is ever proven."""
+        """The places of a struct in every edition, or none when its layout is not known.
+
+        No range of a struct with no known layout is ever proven.
+        """
         try:
-            return self.places(record)
+            return tuple(dict.fromkeys(place for places in self.each(lambda: self.places(record)) for place in places))
         except Unproven:
             return ()
 

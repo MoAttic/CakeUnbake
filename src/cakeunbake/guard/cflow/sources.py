@@ -19,7 +19,12 @@ _DEFINE = re.compile(r"[ \t]*#[ \t]*define[ \t]+(?P<name>\w+)(?P<params>\([^)]*\
 _INCLUDE = re.compile(r"^[ \t]*#[ \t]*include[ \t]*[\"<]([^\">\n]+)[\">]", re.M)
 _ALIAS = re.compile(r"\btypedef\b(?P<of>[^;{}()]*?)\b(?P<name>[A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*;")
 _WORD = re.compile(r"[A-Za-z_]\w*")
-_TAGGED = re.compile(r"(?:\b(?:struct|union|enum)\s+|\}\s*)\Z")
+_TAGGED = re.compile(r"\b(?:struct|union|enum)\s+\Z")
+_DECLARES = re.compile(
+    r"(?:\*|\b(?!(?:const|volatile|register|return|else|case|sizeof)\b)[A-Za-z_]\w*(?:\s|\s*\())\s*\Z"
+)
+"""What stands before the last name in a bracket when that is a value: a star, a type or a function and its bracket."""
+_TAG = re.compile(r"(?:struct|union)\s+(\w+)")
 _LOOK = 40
 """How far back the word before a name is looked for."""
 
@@ -124,6 +129,7 @@ class Sources:
             for one in self._sees(path) if not is_header(path) else ():
                 self._users.setdefault(one, []).append(path)
         names = _shared(texts)
+        self._aliases = {name for code in texts.values() for name in _aliased(code)}
         self.files = [File(path, self._renamed(path, code, names), is_header(path)) for path, _, code in files]
         self._macros: dict[str, dict[str, list[Meaning]]] = {}
         for file in self.files:
@@ -169,7 +175,12 @@ class Sources:
 
         def rename(found: re.Match[str]) -> str:
             word = found.group(0)
-            return known[word] if word in known and _is_type_use(code, found.start(), found.end()) else word
+            if word not in known:
+                return word
+            start, end = found.span()
+            tagged = _TAGGED.search(code[max(0, start - _LOOK) : start]) is not None
+            named = word in self._aliases and _is_type_use(code, start, end)
+            return known[word] if tagged or named else word
 
         return _WORD.sub(rename, code) if known else code
 
@@ -231,14 +242,24 @@ def _defined(code: str) -> Iterator[tuple[str, str]]:
             yield name, "".join(alias.group(0).split())
 
 
+def _aliased(code: str) -> Iterator[str]:
+    """Each name that a typedef gives. The tag of a struct alone is no type without the word before it."""
+    for one in struct_defs(code):
+        yield from one.names[1:] if _TAG.match(code, one.start) else one.names
+    for alias in _ALIAS.finditer(DIRECTIVE.sub(" ", code)):
+        yield alias.group("name")
+
+
 def _is_type_use(code: str, start: int, end: int) -> bool:
-    """True where a name stands for a type, and not for a field, a variable or a function that shares it."""
+    """True where a typedef name stands for its type, and not for a field, a variable or a function that shares it."""
     before = code[max(0, start - _LOOK) : start]
     if before.rstrip().endswith((".", "->")):
         return False
-    if _TAGGED.search(before):
-        return True
     after = code[end : end + _LOOK].lstrip()[:1]
+    if before.rstrip().endswith("}") and after in (";", ",", "["):
+        return True
+    if after == ")" and _DECLARES.search(before):
+        return False
     if after.isalpha() or after in ("_", "*", ")"):
         return True
     statement = code[max(code.rfind(mark, 0, start) for mark in ";{}") + 1 : start]

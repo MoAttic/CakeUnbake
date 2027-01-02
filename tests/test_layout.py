@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from cakeunbake.guard.layout import Layouts, Shape, Unproven
+from cakeunbake.guard.editions import Unproven
+from cakeunbake.guard.layout import Layouts, Shape
 from cakeunbake.guard.source import strip
 
 

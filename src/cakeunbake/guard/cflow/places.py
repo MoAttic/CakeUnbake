@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from cakeunbake.guard.cflow.graph import FIELD
+from cakeunbake.guard.cflow.graph import FIELD, Front
 from cakeunbake.guard.cflow.tokens import Unfollowed
 from cakeunbake.guard.cflow.types import BYTE, FLOAT, FUNCTION, NOTHING, POINTER, UNKNOWN, VOID, CType, TypeReader
 from cakeunbake.guard.cflow.world import Scope, Value, World
@@ -29,7 +29,10 @@ class Places:
 
     def store(self, value: Value, target: int, kind: CType) -> None:
         """Copy a value to a place of this type."""
-        if value.type.is_record or kind == CType(FLOAT) or value.type == CType(FLOAT):
+        if value.type.is_record:
+            return
+        if not value.nodes or CType(FLOAT) in (kind, value.type):
+            self.graph.loose.add(target)
             return
         for node in value.nodes:
             self.graph.flow(node, target)
@@ -51,7 +54,13 @@ class Places:
         self.graph.where[made] = self.scope.at
         for node in value.nodes:
             self.graph.flow(node, made)
-        return Value(kind, (made,), function=value.function)
+        return Value(kind, (made,), function=value.function, before=value)
+
+    def compare(self, *values: Value) -> None:
+        """Code only compares these values, so a cast made for it reads nothing."""
+        for value in values:
+            if value.before is not None:
+                self.graph.drop(value.nodes)
 
     # Arithmetic.
 
@@ -61,20 +70,43 @@ class Places:
             return Value(NOTHING)
         if right.type.points:
             left, right = right, left
+        front = self._front(left, right) if operator == "-" else None
+        if front is not None:
+            return front
         if left.type.points and not _is_raw(left.type):
             count = right.number
             if count is not None and operator == "-":
                 count = -count
             self.graph.step(left.nodes, count, operator == "-", self.scope.at)
             return Value(left.type.decayed(), left.nodes)
+        return self._worked(left, right, operator)
+
+    def _worked(self, left: Value, right: Value, operator: str) -> Value:
+        """What arithmetic makes of two numbers, or of the number or the bytes of a pointer."""
         nodes = tuple(sorted({*left.nodes, *right.nodes}))
-        if left.type == CType(FLOAT) or right.type == CType(FLOAT):
+        if CType(FLOAT) in (left.type, right.type):
             return Value(CType(FLOAT))
         kind = left.type.decayed() if left.type.points else NOTHING
+        units = (left.size_of, left.holds, right.size_of, right.holds) if operator == "*" else ()
+        holds = next((one for one in units if one is not None), None)
         if not nodes:
-            return Value(kind, number=_fold(left.number, right.number, operator))
+            return Value(kind, number=_fold(left.number, right.number, operator), holds=holds)
         self.graph.step(nodes, None, True, self.scope.at)
-        return Value(kind, (self.graph.carve(nodes, self.scope.at),))
+        return Value(kind, (self.graph.carve(nodes, self.scope.at),), holds=holds)
+
+    def _front(self, left: Value, right: Value) -> Value | None:
+        """The table in front of a header, for a pointer to the header that was only cast to step back from it."""
+        header = left.before
+        if header is None or right.type.points or left.type.base == header.type.base:
+            return None
+        back = bool(right.nodes) or (right.number or 0) > 0
+        if not (back and _to_record(left.type) and _to_record(header.type)):
+            return None
+        self.graph.drop(left.nodes)
+        made = self.graph.typed(self.graph.node("front", self.scope.name, self.count()), left.type)
+        self.graph.fronts[made] = Front(header.nodes, header.type.base, left.type.base, right.nodes, self.scope.at)
+        self.graph.where[made] = self.scope.at
+        return Value(left.type, (made,))
 
     def address(self, value: Value) -> Value:
         """What `&` gives."""
@@ -118,6 +150,11 @@ class Places:
             raise Unfollowed(f"{value.type.base} has no field {name}")
         owner, kind = found
         return self.place(self.graph.typed(self.graph.node(FIELD, owner, name), kind), kind)
+
+
+def _to_record(kind: CType) -> bool:
+    """True for a pointer to one struct."""
+    return kind.steps == (POINTER,) and kind.target().is_record
 
 
 def _is_raw(kind: CType) -> bool:

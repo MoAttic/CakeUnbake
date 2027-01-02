@@ -4,23 +4,23 @@ from __future__ import annotations
 
 import re
 
-from cakeunbake.guard.cflow.graph import PARAMETER, RETURN
+from cakeunbake.guard.cflow.graph import OBJECT, PARAMETER, RETURN, Made
 from cakeunbake.guard.cflow.places import Places
 from cakeunbake.guard.cflow.sources import WAY
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed
 from cakeunbake.guard.cflow.types import BYTE, FLOAT, FUNCTION, INT, NOTHING, POINTER, UNKNOWN, VOID, CType
 from cakeunbake.guard.cflow.world import IndirectCall, Value
 
-_LEVELS = (
+LEVELS = (
     ("||",), ("&&",), ("|",), ("^",), ("&",), ("==", "!="), ("<", ">", "<=", ">="), ("<<", ">>"), ("+", "-"),
     ("*", "/", "%"),
 )  # fmt: skip
-_LEVEL = {operator: level for level, operators in enumerate(_LEVELS) for operator in operators}
-_NO_VALUE = frozenset({"||", "&&", "==", "!=", "<", ">", "<=", ">="})
+_LEVEL = {operator: level for level, operators in enumerate(LEVELS) for operator in operators}
+NO_VALUE = frozenset({"||", "&&", "==", "!=", "<", ">", "<=", ">="})
 _ASSIGN = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="})
 _NUMBER = re.compile(r"(0[xX][0-9a-fA-F]+|\d+)[uUlL]*")
-_COPIES = frozenset({"memcpy", "__builtin_memcpy", "memmove", "__builtin_memmove", "bcopy", "_bcopy"})
-_FILLS = frozenset({"memset", "__builtin_memset", "bzero", "_bzero", "__builtin_bzero"})
+COPIES = frozenset({"memcpy", "__builtin_memcpy", "memmove", "__builtin_memmove", "bcopy", "_bcopy"})
+FILLS = frozenset({"memset", "__builtin_memset", "bzero", "_bzero", "__builtin_bzero"})
 _ASM = frozenset({"asm", "__asm__", "__asm"})
 _BLOCK_COPY = 3
 _OCTAL = 8
@@ -62,13 +62,17 @@ class Expressions(Places):
         return Value(kind, tuple(sorted({*first.nodes, *second.nodes})), function=first.function or second.function)
 
     def _binary(self, cursor: Cursor, level: int) -> Value:
-        if level == len(_LEVELS):
+        if level == len(LEVELS):
             return self._unary(cursor)
         value = self._binary(cursor, level + 1)
         while _LEVEL.get(cursor.peek()) == level:
             operator = cursor.take()
             right = self._binary(cursor, level + 1)
-            value = Value(NOTHING) if operator in _NO_VALUE else self.arithmetic(value, right, operator)
+            if operator in NO_VALUE:
+                self.compare(value, right)
+                value = Value(NOTHING)
+            else:
+                value = self.arithmetic(value, right, operator)
         return value
 
     def _unary(self, cursor: Cursor) -> Value:
@@ -132,7 +136,7 @@ class Expressions(Places):
             while cursor.peek()[:1] == '"':
                 cursor.take()
             return Value(CType(BYTE, (POINTER,)))
-        return _constant(word)
+        return constant(word)
 
     def _bracket(self, inner: Cursor) -> Value:
         value = self.block(inner) if inner.peek() == "{" else self.comma(inner)
@@ -209,11 +213,21 @@ class Expressions(Places):
             return self._given(node, result)
         name = callee.function
         plain = name.rsplit(":", 1)[-1]
-        if plain in _COPIES | _FILLS and self._moves_block(plain, arguments):
+        if plain in COPIES | FILLS and self._moves_block(plain, arguments):
             return Value(result, arguments[0].nodes)
         self.world.direct.add(name)
         self.pass_arguments(name, arguments)
+        if name in self.world.bodies and arguments and result == CType(VOID, (POINTER,)):
+            return self._made(name, arguments, result)
         return self._given(self.graph.typed(self.graph.node(RETURN, name), result), result)
+
+    def _made(self, name: str, arguments: list[Value], result: CType) -> Value:
+        """What a function that may be an allocator gives. Only the whole tree can say whether it is a new object."""
+        made = self.graph.typed(self.graph.node(OBJECT, self.scope.name, self.count()), result)
+        units = tuple(one.size_of or one.holds for one in arguments)
+        self.graph.made[made] = Made(name, units, tuple(one.number for one in arguments), self.scope.at)
+        self.graph.where[made] = self.scope.at
+        return Value(result, (made,))
 
     def _given(self, node: int, result: CType) -> Value:
         if result.is_record:
@@ -232,7 +246,7 @@ class Expressions(Places):
 
     def _moves_block(self, name: str, arguments: list[Value]) -> bool:
         """Read a copy or fill of whole objects as one. Any other size stays a call."""
-        fills = name in _FILLS
+        fills = name in FILLS
         first = arguments[0].type.decayed() if arguments else NOTHING
         whole = first.points and first.target().is_record
         if not whole or arguments[-1].size_of != first.target():
@@ -263,7 +277,7 @@ def is_assembly(word: str) -> bool:
     return word in _ASM
 
 
-def _constant(word: str) -> Value:
+def constant(word: str) -> Value:
     """A number or a character."""
     number = _NUMBER.fullmatch(word)
     if number:

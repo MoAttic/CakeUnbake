@@ -10,7 +10,8 @@ from cakeunbake.guard.cflow.graph import Graph
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.reach import Reach
 from cakeunbake.guard.cflow.sources import Readings
-from cakeunbake.guard.layout import Layouts, Unproven
+from cakeunbake.guard.editions import Unproven
+from cakeunbake.guard.layout import Layouts
 from cakeunbake.guard.source import strip
 
 TYPES = """
@@ -68,10 +69,9 @@ def judge(code: str, record: str = "Player", name: str = "unread8", assembly: st
     text = strip(TYPES + code + called(code))
     layouts = Layouts([text], 4)
     program = Program([("game.c", text, text)], [("low.s", assembly)] if assembly else [], lambda _: "not judged")
-    slot = next(f for f in layouts.shape(record).fields if f.name == name)
     named = {w for w in ("count", "cost", "haunt", "first", "second", "health", "name", "at", "x") if w in code}
     try:
-        Reach(program, layouts, named.__contains__, lambda _: "").refuse(record, slot)
+        Reach(program, layouts, named.__contains__, lambda _: "").refuse(record, name)
     except Unproven as why:
         return str(why)
     return ""
@@ -234,9 +234,10 @@ def tree(files: dict[str, str]) -> str:
     texts = [(path, text, strip(text)) for path, text in every.items()]
     program = Program(texts, [], lambda _: "not judged", ["include"])
     layouts = Layouts([one.code for one in program.sources.files], 4)
-    slot = next(f for f in layouts.shape("Player").fields if f.name == "unread8")
     try:
-        Reach(program, layouts, {"health", "haunt", "level", "wins"}.__contains__, lambda _: "").refuse("Player", slot)
+        Reach(program, layouts, {"health", "haunt", "level", "wins"}.__contains__, lambda _: "").refuse(
+            "Player", "unread8"
+        )
     except Unproven as why:
         return str(why)
     return ""

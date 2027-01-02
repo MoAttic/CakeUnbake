@@ -1,8 +1,8 @@
 """Where a field sits in its struct, as a MIPS compiler with 32 bit pointers lays it out.
 
-The answer comes from the type definitions of the tree alone. Anything this cannot read for certain raises
-`Unproven`: an attribute, a conditional inside a body, an unknown type or size, or two definitions of one name that
-disagree.
+The answer comes from the type definitions of the tree alone. A conditional in or around a definition gives the type a
+layout for each edition, and each is worked out by itself. Anything this cannot read for certain raises `Unproven`: an
+attribute, a condition on the value of a name, an unknown type or size, or two definitions of one name that disagree.
 """
 
 from __future__ import annotations
@@ -12,11 +12,14 @@ import operator
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import partial
 
+from cakeunbake.guard.editions import PLAIN, Absent, Branch, Build, Conditionals, Editions, Pieces, Unproven, standing
 from cakeunbake.guard.fields import DIRECTIVE, blank, struct_defs
 from cakeunbake.guard.source import closing_brace
 
 POINTER = 4
+_INT = 4
 BYTE_BITS = 8
 
 
@@ -51,10 +54,6 @@ _OPERATORS: dict[type[ast.operator], Callable[[int, int], int]] = {
     ast.FloorDiv: operator.floordiv,
     ast.LShift: operator.lshift,
 }
-
-
-class Unproven(Exception):
-    """Why something about a slot cannot be shown."""
 
 
 @dataclass(frozen=True)
@@ -94,81 +93,131 @@ class _Part:
     bits: int | None = None
 
 
-class Layouts:
+@dataclass(frozen=True)
+class _Meaning:
+    """One definition of a type name, the conditionals around it, and how its shape is read."""
+
+    branch: Branch
+    read: Callable[[], Shape]
+    body: bool = False
+
+
+class Layouts(Editions):
     """The sizes of the types that a tree defines. `files` is each file's stripped code."""
 
     def __init__(self, files: list[str], long_bytes: int) -> None:
+        super().__init__()
         self._sizes = _builtin_sizes(long_bytes)
-        self._bodies: dict[str, list[tuple[bool, str, str]]] = {}
-        self._aliases: dict[str, set[tuple[str, int, str]]] = {}
-        self._enums: set[str] = set()
-        self._defines: dict[str, set[str]] = {}
-        self._shapes: dict[str, Shape | None] = {}
+        self._meanings: dict[str, list[_Meaning]] = {}
+        self._defines: dict[str, list[tuple[Branch, str]]] = {}
+        self._shapes: dict[tuple[str, Build], tuple[Shape, Build] | None] = {}
         for code in files:
-            self._read(code)
+            pieces = Conditionals(code)
+            self._read_defines(code, pieces)
+            self._read_bodies(code, pieces)
+            self._read_names(DIRECTIVE.sub(blank, code), pieces)
 
-    def _read(self, code: str) -> None:
+    def _read_defines(self, code: str, pieces: Conditionals) -> None:
         for directive in DIRECTIVE.finditer(code):
             found = _DEFINE.fullmatch(directive.group(0))
             if found:
-                self._defines.setdefault(found.group(1), set()).add(found.group(2))
-        plain = DIRECTIVE.sub(blank, code)
+                one = (pieces.at(directive.start()), found.group(2))
+                self._defines.setdefault(found.group(1), []).append(one)
+
+    def _read_bodies(self, code: str, pieces: Conditionals) -> None:
         for d in struct_defs(code):
             opened = code.index("{", d.start)
-            union = code.startswith("union", d.start)
             close = closing_brace(code, opened)
-            body = code[opened + 1 : close]
-            after = code[close : code.find(";", close)]
-            for name in d.names:
-                self._bodies.setdefault(name, []).append((union, body, after))
+            end = max(close, code.find(";", close))
+            body, after = pieces.pieces(opened + 1, close), pieces.pieces(close, end)
+            split = pieces.splits(d.start, close) or pieces.at(close) != pieces.at(end)
+            for name in dict.fromkeys(d.names):
+                read = partial(self._defined, code.startswith("union", d.start), name, body, after)
+                self._mean(name, _Meaning(pieces.at(d.start), _split if split else read, body=True))
+
+    def _read_names(self, plain: str, pieces: Conditionals) -> None:
+        """Keep the typedefs and enums of code whose directives are blanked."""
         for found in _TYPEDEF.finditer(plain):
             base = _base(found.group("base").split())
             alias = (base, found.group("stars").count("*"), found.group("dims").strip())
             if base != found.group("name") or alias[1] or alias[2]:
-                self._aliases.setdefault(found.group("name"), set()).add(alias)
+                self._mean(found.group("name"), _Meaning(pieces.at(found.start()), partial(self._alias, *alias)))
         for found in _TYPEDEF_POINTER.finditer(plain):
-            self._aliases.setdefault(found.group(1), set()).add(("void", 1, ""))
+            self._mean(found.group(1), _Meaning(pieces.at(found.start()), partial(Shape, POINTER, POINTER)))
         for found in _ENUM.finditer(plain):
-            if found.group("tag"):
-                self._enums.add(found.group("tag"))
             tail = re.match(r"\}\s*(\w+)\s*;", plain[closing_brace(plain, found.end() - 1) :])
-            if tail:
-                self._enums.add(tail.group(1))
+            for name in {found.group("tag") or "", tail.group(1) if tail else ""} - {""}:
+                self._mean(name, _Meaning(pieces.at(found.start()), partial(Shape, _INT, _INT)))
 
-    def shape(self, name: str) -> Shape:
-        """The size, alignment and fields of a named type."""
+    def _mean(self, name: str, meaning: _Meaning) -> None:
+        self._meanings.setdefault(name, []).append(meaning)
+
+    def editions(self, name: str) -> dict[Build, Shape]:
+        """The shape of a type in each build that its conditions tell apart."""
+        return self.each(partial(self.shape, name))
+
+    def shape(self, name: str, build: Build = PLAIN) -> Shape:
+        """The size, alignment and fields of a named type in a build that defines these names."""
+        outer, self._build = self._build, build
+        try:
+            return self._shape(name)
+        finally:
+            self._build = outer
+
+    def _shape(self, name: str) -> Shape:
         if name in self._sizes:
             return Shape(self._sizes[name], self._sizes[name])
-        if name in self._shapes:
-            known = self._shapes[name]
+        key = (name, self._build)
+        if key in self._shapes:
+            known = self._shapes[key]
             if known is None:
                 raise Unproven(f"the type {name} holds itself")
-            return known
-        self._shapes[name] = None
+            self._asked |= known[1]
+            return known[0]
+        self._shapes[key] = None
+        outer, self._asked = self._asked, PLAIN
         try:
-            found = [
-                _widened(self._body(union, body, name), _aligned(after)[1])
-                for union, body, after in self._bodies.get(name, [])
-            ]
-            found += [self._alias(*alias) for alias in sorted(self._aliases.get(name, set()))]
-            if name in self._enums:
-                found.append(Shape(4, 4))
-            if not found:
-                raise Unproven(f"the size of {name} is not known")
-            if any(other != found[0] for other in found):
-                raise Unproven(f"the type {name} is defined in ways that disagree")
+            shape = self._settled(name)
         except Unproven:
-            del self._shapes[name]
+            del self._shapes[key]
             raise
-        self._shapes[name] = found[0]
+        else:
+            self._shapes[key] = (shape, self._asked)
+            return shape
+        finally:
+            self._asked |= outer
+
+    def _settled(self, name: str) -> Shape:
+        """The one shape that the definitions of a name give in the build."""
+        if name not in self._meanings:
+            raise Unproven(f"the size of {name} is not known")
+        here = [one for one in self._meanings[name] if self._stands(one.branch)]
+        if not here:
+            raise Absent(f"the type {name} is not defined in this edition")
+        found = [one.read() for one in here]
+        if any(other != found[0] for other in found):
+            # C takes one body for a struct, so a build that reads two does not exist.
+            kind = Absent if all(one.body for one in here) else Unproven
+            raise kind(f"the type {name} is defined in ways that disagree")
         return found[0]
+
+    def bodies(self, name: str, build: Build) -> int:
+        """How many struct and union bodies a build reads for a name."""
+        return sum(one.body and one.branch.stands(build) for one in self._meanings.get(name, []))
 
     def holders(self) -> list[str]:
         """The name of every struct and union that has a body."""
-        return sorted(self._bodies)
+        return sorted(name for name, known in self._meanings.items() if any(one.body for one in known))
+
+    def _defined(self, union: bool, name: str, body: Pieces, after: Pieces) -> Shape:
+        """The shape of a struct body with what stands between it and its semicolon."""
+        for branch, _ in (*body, *after):
+            self._stands(branch)
+        shape = self._body(union, standing(body, self._build), name)
+        return _widened(shape, _aligned(standing(after, self._build))[1])
 
     def _alias(self, base: str, stars: int, dims: str) -> Shape:
-        one = Shape(POINTER, POINTER) if stars else self.shape(base)
+        one = Shape(POINTER, POINTER) if stars else self._shape(base)
         return Shape(one.size * self._count(dims), one.align, one.fields, one.name)
 
     def _number(self, text: str, seen: frozenset[str] = frozenset()) -> int:
@@ -177,8 +226,10 @@ class Layouts:
                 return node.value
             if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
                 return _OPERATORS[type(node.op)](walk(node.left), walk(node.right))
-            if isinstance(node, ast.Name) and node.id not in seen and len(self._defines.get(node.id, ())) == 1:
-                return self._number(next(iter(self._defines[node.id])), seen | {node.id})
+            if isinstance(node, ast.Name) and node.id not in seen:
+                values = {value for branch, value in self._defines.get(node.id, []) if self._stands(branch)}
+                if len(values) == 1:
+                    return self._number(values.pop(), seen | {node.id})
             raise Unproven(f"the array size {text.strip()} is not a plain number")
 
         cleaned = re.sub(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b", r"\1", text).replace("/", "//")
@@ -195,8 +246,6 @@ class Layouts:
         return count
 
     def _body(self, union: bool, body: str, name: str = "") -> Shape:
-        if DIRECTIVE.search(body):
-            raise Unproven("a preprocessor line stands inside a struct body")
         fields: list[Field] = []
         end = 0
         widest = 1
@@ -250,13 +299,13 @@ class Layouts:
         words = statement[:opened].split()
         rest, least = _aligned(statement[close + 1 :].strip())
         if "enum" in words:
-            return [self._declare(piece, Shape(4, 4)) for piece in rest.split(",") if rest]
+            return [self._declare(piece, Shape(_INT, _INT)) for piece in rest.split(",") if rest]
         one = _widened(self._body("union" in words, statement[opened + 1 : close]), least)
         return [self._declare(piece, one) for piece in rest.split(",")] if rest else [_Part("", one)]
 
     def _part(self, piece: str, kind: str, stars: str) -> _Part:
         """One declarator of a type. `stars` is the text that holds the stars of its pointer."""
-        one = Shape(POINTER, POINTER) if "*" in stars else self.shape(kind)
+        one = Shape(POINTER, POINTER) if "*" in stars else self._shape(kind)
         declarator, colon, width = piece.partition(":")
         if colon:
             return _Part("".join(declarator.split()[-1:]), one, bits=self._number(width))
@@ -271,6 +320,10 @@ class Layouts:
         dims = found.group("dims")
         whole = Shape(one.size * self._count(dims), one.align, one.fields, one.name)
         return _Part(found.group("name"), whole, one.size if dims else 0)
+
+
+def _split() -> Shape:
+    raise Unproven("a preprocessor line cuts through a struct body")
 
 
 def _aligned(text: str) -> tuple[str, int]:

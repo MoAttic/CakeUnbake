@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from cakeunbake.guard.cflow.calls import Calls
 from cakeunbake.guard.cflow.dead import Mentions
 from cakeunbake.guard.cflow.graph import FIELD, GLOBAL, PARAMETER, RETURN
+from cakeunbake.guard.cflow.pools import Tree, split_objects
 from cakeunbake.guard.cflow.sources import File, Readings, Sources
 from cakeunbake.guard.cflow.statements import Statements
 from cakeunbake.guard.cflow.tokens import Cursor, Unfollowed, tokenize
@@ -76,6 +77,8 @@ class Program:
         self.lost: list[tuple[frozenset[str], str]] = []
         """The words of each piece of code that could not be followed, and where it stands."""
         self._assembly: dict[str, str] = {}
+        self._homes: dict[str, set[str]] = {}
+        """The files of each function with a body."""
         self.sources = Sources(files, include)
         self._declared: dict[str, dict[str, list[tuple[int, CType]]]] = {}
         self._names = {
@@ -143,6 +146,7 @@ class Program:
             if len(left) == len(pending):
                 break
             pending = left
+        self.world.types.forget()
         for tokens in every:
             self._read_type(tokens)
 
@@ -254,6 +258,8 @@ class Program:
                 failed.append((tokens, why))
             else:
                 readings.follow(reading)
+                self.world.texts.setdefault(signature.key, []).append(tokens)
+                self._homes.setdefault(signature.key, set()).add(file.path)
         if readings.missing and failed:
             self._lose(failed[0][0], at, failed[0][1])
             self._outside(signature, f"{at} cannot be followed")
@@ -314,6 +320,9 @@ class Program:
         return frozenset(key for key, name in named.items() if not mentions.names(name) and not entry(name))
 
     def _close(self) -> None:
+        values = [(f.path, s) for f in self.sources.files for s in f.statements if "=" in s and s[0] != _TYPEDEF]
+        lost = frozenset(self._assembly).union(*(words for words, _ in self.lost))
+        self.pools, self.shared = split_objects(Tree(self.world, self._names, self._homes, values, lost))
         self._link_unions()
         self._mark_outside()
         self.graph.settle()

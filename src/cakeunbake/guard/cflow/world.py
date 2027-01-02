@@ -20,6 +20,10 @@ class Value:
     number: int | None = None
     size_of: CType | None = None
     function: str = ""
+    holds: CType | None = None
+    """The type that a size is a whole number of."""
+    before: Value | None = None
+    """What a cast was made from, as long as nothing else was done to it."""
 
 
 @dataclass(frozen=True)
@@ -56,6 +60,8 @@ class World:
     named: set[str] = field(default_factory=set)
     """The globals that some code names, beyond declaring them."""
     bodies: set[str] = field(default_factory=set)
+    texts: dict[str, list[list[str]]] = field(default_factory=dict)
+    """The tokens of each way to read a function with a body."""
     direct: set[str] = field(default_factory=set)
     taken: set[str] = field(default_factory=set)
     indirect: list[IndirectCall] = field(default_factory=list)
@@ -92,6 +98,14 @@ class Names(Protocol):
 
     def get(self, name: str) -> tuple[int, CType] | None:
         """The node and type of a global, or None for a name that is none."""
+
+
+class FileNames(Names, Protocol):
+    """The globals that a file sees, and its own `static` functions."""
+
+    @property
+    def functions(self) -> Mapping[str, Signature]:
+        """Each `static` function of the file by its name."""
 
 
 @dataclass

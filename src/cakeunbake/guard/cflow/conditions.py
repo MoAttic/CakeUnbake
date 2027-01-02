@@ -19,7 +19,7 @@ ALWAYS = frozenset({"_LANGUAGE_C", "__GNUC__"})
 """What every build defines: the code is C and the compiler is GCC."""
 _NONE = -1
 _DIRECTIVE = re.compile(r"[ \t]*#[ \t]*(\w+)(.*)", re.S)
-_DEFINED = re.compile(r"\bdefined\s*(?:\(\s*(\w+)\s*\)|(\w+))")
+DEFINED = re.compile(r"\bdefined\s*(?:\(\s*(\w+)\s*\)|(\w+))")
 _NAME = re.compile(r"[A-Za-z_]\w*")
 _SUFFIX = re.compile(r"\b(0[xX][0-9a-fA-F]+|\d+)[uUlL]+\b")
 
@@ -100,7 +100,7 @@ def _condition(word: str, rest: str) -> str:
 
 def _holds(condition: str, defined: frozenset[str]) -> bool:
     """Whether a condition is true when these names are defined as 1 and no other is."""
-    text = _DEFINED.sub(lambda m: "1" if (m.group(1) or m.group(2)) in defined else "0", condition)
+    text = DEFINED.sub(lambda m: "1" if (m.group(1) or m.group(2)) in defined else "0", condition)
     text = _NAME.sub(lambda m: "1" if m.group(0) in defined else "0", _SUFFIX.sub(r"\1", text))
     text = re.sub(r"!(?!=)", " not ", text.replace("&&", " and ").replace("||", " or ")).strip()
     try:

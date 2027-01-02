@@ -5,7 +5,8 @@ comment. It is cleared only when the C source of the whole tree shows that nothi
 refusal with its reason:
 
 - the tree is all source, and the source of every mapped code unit is read, the SDK too,
-- the struct is named, defined once, and neither the struct nor the field is a union or written inside another,
+- the struct is named, defined once in each edition, and neither the struct nor the field is a union or written inside
+  another,
 - no code names the field, and its name tells its true offset (`guard/layout.py`),
 - no pointer to the struct, or to a struct that holds it, is read as bytes, as a number or as another struct with a
   field there, and none leaves the C code of the tree (`guard/cflow`),
@@ -28,8 +29,9 @@ from cakeunbake import plugin
 from cakeunbake.guard.cflow.program import Program
 from cakeunbake.guard.cflow.reach import Reach
 from cakeunbake.guard.cflow.sources import WAY
+from cakeunbake.guard.editions import Unproven
 from cakeunbake.guard.fields import Readers, StructDef, field_note, members, struct_defs
-from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts, Unproven
+from cakeunbake.guard.layout import BYTE_BITS, Field, Layouts
 from cakeunbake.guard.objects import Objects
 from cakeunbake.guard.padnames import Member, is_unread_name
 from cakeunbake.guard.source import Hit, line_of, strip
@@ -59,7 +61,8 @@ class _Tree:
         program = Program(source, assembly, _entry(project, source, objects), include)
         self.layouts = Layouts([one.code for one in program.sources.files], _long_bytes(project))
         self.reach = Reach(program, self.layouts, readers.reads, objects.stranger)
-        self.defined = Counter(name for _, _, code in source for one in struct_defs(code) for name in set(one.names))
+        self.defined = Counter(name for _, _, code in source for name in _defined(code))
+        """How many files define each struct."""
 
 
 class Slots:
@@ -112,14 +115,22 @@ class Slots:
             raise Unproven(f"code names {member.name}")
         owner = _owner(code, member)
         if tree.defined[owner] != 1:
-            raise Unproven(f"the type is defined {tree.defined[owner]} times in the tree")
-        slot = next((f for f in tree.layouts.shape(owner).fields if f.name == member.name), None)
-        if slot is None:
+            raise Unproven(f"the type is defined in {tree.defined[owner]} files of the tree")
+        editions = tree.layouts.editions(owner)
+        if any(tree.layouts.bodies(owner, build) != 1 for build in editions):
+            raise Unproven("the type is defined more than once in one edition")
+        slots = [one for shape in editions.values() for one in shape.fields if one.name == member.name]
+        if not slots:
             raise Unproven("the layout of its struct does not hold the field")
-        name = unread_name(slot)
-        if member.name != name:
-            raise Unproven(f"an unread range is named by its offset, so call it {name}")
-        tree.reach.refuse(owner, slot)
+        name = next((unread_name(one) for one in slots if unread_name(one) != member.name), "")
+        if name:
+            raise Unproven(f"an unread range is named by its offset in every edition that has it, so call it {name}")
+        tree.reach.refuse(owner, member.name)
+
+
+def _defined(code: str) -> set[str]:
+    """The names of the structs that a file defines."""
+    return {name for one in struct_defs(code) for name in one.names}
 
 
 def _entry(project: Project, source: list[tuple[str, str, str]], objects: Objects) -> Callable[[str], str]:

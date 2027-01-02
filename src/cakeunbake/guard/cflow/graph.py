@@ -15,9 +15,11 @@ from dataclasses import dataclass, field
 from cakeunbake.guard.cflow.types import BYTE, FLOAT, CType
 
 Key = tuple[str, ...]
-_ADDRESS, _CONTENT = "&", "*"
+ADDRESS, _CONTENT = "&", "*"
 GLOBAL, FIELD, PARAMETER, RETURN = "global", "field", "parameter", "return"
 """The kinds of named places."""
+OBJECT = "object"
+"""The kind of place that stands for what one call of an allocator gives."""
 _DEEPEST = 2
 
 
@@ -40,6 +42,30 @@ class Steps:
             self.low, self.high = min(self.low, count), max(self.high, count)
 
 
+@dataclass(frozen=True)
+class Front:
+    """A table in front of a header: the places that hold the header, its struct, the table's struct and the count."""
+
+    header: tuple[int, ...]
+    kind: str
+    table: str
+    count: tuple[int, ...]
+    at: str
+
+
+@dataclass(frozen=True)
+class Made:
+    """A call of a function that may give a new object.
+
+    `units` holds for each argument the struct that it is a whole number of, and `numbers` its value as a number.
+    """
+
+    function: str
+    units: tuple[CType | None, ...]
+    numbers: tuple[int | None, ...]
+    at: str
+
+
 @dataclass
 class Graph:
     """The places of a tree and the copies between them."""
@@ -55,6 +81,12 @@ class Graph:
     """Where arithmetic is done on the number or the bytes of a pointer."""
     outside: dict[int, str] = field(default_factory=dict)
     """Places that code not read here may use, with what that code is."""
+    fronts: dict[int, Front] = field(default_factory=dict)
+    """A pointer to the table in front of a header. It holds no address of the header itself."""
+    made: dict[int, Made] = field(default_factory=dict)
+    """What each call of a function that may be an allocator gives."""
+    loose: set[int] = field(default_factory=set)
+    """Places that also take a value with no pointer in it, such as a plain number."""
     where: dict[int, str] = field(default_factory=dict)
     _ids: dict[Key, int] = field(default_factory=dict)
 
@@ -75,7 +107,7 @@ class Graph:
 
     def typed(self, node: int, kind: CType) -> int:
         """The node with the type its declaration gives it. An array is a place for its elements, not a pointer."""
-        while kind.is_array and self.keys[node][0] != _ADDRESS:
+        while kind.is_array and self.keys[node][0] != ADDRESS:
             kind = kind.target()
         if self.types[node] is None:
             self.types[node] = kind
@@ -96,12 +128,19 @@ class Graph:
         self.flow(one, other)
         self.flow(other, one)
 
+    def drop(self, nodes: Iterable[int]) -> None:
+        """Nothing is copied to these places after all."""
+        for node in nodes:
+            for source in self.back[node]:
+                self.out[source].discard(node)
+            self.back[node] = set()
+
     def address(self, node: int) -> int:
         """The address of a place."""
         key = self.keys[node]
         if key[0] == _CONTENT:
             return self.node(*key[1:])
-        found = self.node(_ADDRESS, *key)
+        found = self.node(ADDRESS, *key)
         kind = self.types[node]
         if kind is not None:
             self.typed(found, kind.decayed() if kind.is_array else kind.pointer())
@@ -110,7 +149,7 @@ class Graph:
     def content(self, node: int) -> int:
         """The place that a pointer held in this node points at."""
         key = self.keys[node]
-        if key[0] == _ADDRESS:
+        if key[0] == ADDRESS:
             return self.node(*key[1:])
         if key[:_DEEPEST] == (_CONTENT,) * _DEEPEST:
             return node
@@ -198,7 +237,7 @@ class Graph:
 
     def _has_content(self, node: int) -> bool:
         key = self.keys[node]
-        return key[0] == _ADDRESS or (_CONTENT, *key) in self._ids
+        return key[0] == ADDRESS or (_CONTENT, *key) in self._ids
 
     def _stays_apart(self, node: int) -> bool:
         """True for a pointer to a record: what it holds is followed field by field."""
